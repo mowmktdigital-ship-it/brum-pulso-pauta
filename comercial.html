@@ -69,7 +69,8 @@
   .sig-delta.bad { color: var(--color-bad); }
   .sig-context { font-size: 0.78em; color: var(--color-fg-muted); border-top: 1px solid var(--color-border-line); padding-top: 6px; margin-top: 2px; }
 
-  .entrega-alerta { border-radius: 10px; padding: 12px 16px; font-weight: 600; font-size: 0.95em; margin-bottom: 24px; }
+  .entrega-alerta { border-radius: 10px; padding: 12px 16px; font-weight: 500; font-size: 0.95em; margin-bottom: 24px; display: flex; gap: 10px; align-items: flex-start; }
+  .alerta-icono { flex: none; margin-top: 1px; }
   .entrega-alerta.bad { background: color-mix(in srgb, var(--color-bad) 15%, transparent); color: var(--color-bad); border: 1px solid var(--color-bad); }
   .entrega-alerta.warn { background: color-mix(in srgb, var(--color-warn) 15%, transparent); color: var(--color-warn); border: 1px solid var(--color-warn); }
 
@@ -120,11 +121,11 @@
     <p class="note">Mes: <b>noviembre</b> (cerrado). Semana analizada: <b>24/11 al 30/11</b>.
       Esta página se regenera automáticamente una vez por día con el panel de Smart Chatting y el Excel de seguimiento.
       La inversión, el costo por lead y el costo por venta están en la pestaña Pauta.</p>
-    <p class="note">Datos actualizados: <b>01/12/2026 11:33</b> · Excel al 01/12 11:30 · panel al 01/12 11:30</p>
+    <p class="note">Datos actualizados: <b>01/12/2026 12:03</b> · Excel al 01/12 11:30 · panel al 01/12 11:30</p>
     
   </header>
 
-  <div class="entrega-alerta bad">Alerta de la semana: 110 de 180 compradores inmediatos (61%) no escribieron a un asesor. 53 llegaron a tocar el botón de WhatsApp: son los primeros a recuperar con el hand off.</div>
+  <div class="entrega-alerta bad"><svg class="alerta-icono" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span><b>Alerta de la semana:</b> 110 de 180 compradores inmediatos (61%) no escribieron a un asesor. 53 llegaron a tocar el botón de WhatsApp: son los primeros a recuperar con el hand off.</span></div>
 
   <section id="senales">
     <h2>Cómo viene lo comercial</h2>

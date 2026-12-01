@@ -44,6 +44,12 @@ ESTRELLAS = [('3', '★★★', 'Compra en menos de 30 días'), ('2', '★★', 
 ESTADO_LABEL = {'ok': 'Cumple', 'warn': 'Atención', 'bad': 'No cumple', 'nometa': 'Sin meta', 'nodata': 'Sin dato'}
 
 
+ICONO_ALERTA = ('<svg class="alerta-icono" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" '
+                'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+                '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'
+                '<path d="M12 9v4"/><path d="M12 17h.01"/></svg>')
+
+
 class DatosInvalidos(Exception):
     pass
 
@@ -285,12 +291,12 @@ def construir(panel, excel, notas, ahora):
     alerta = ''
     if ult['pct_tres'] is not None and ult['pct_tres'] < ATENCION_AMARILLO:
         no_esc = ult['tres_total'] - ult['tres_escribieron']
-        alerta = (f'<div class="entrega-alerta bad">Alerta de la semana: {num(no_esc)} de {num(ult["tres_total"])} '
+        alerta = (f'<div class="entrega-alerta bad">{ICONO_ALERTA}<span><b>Alerta de la semana:</b> {num(no_esc)} de {num(ult["tres_total"])} '
                   f'compradores inmediatos ({pct(ratio(no_esc, ult["tres_total"]))}) no escribieron a un asesor. '
-                  f'{num(ult["tres_tocaron_no"])} llegaron a tocar el botón de WhatsApp: son los primeros a recuperar con el hand off.</div>')
+                  f'{num(ult["tres_tocaron_no"])} llegaron a tocar el botón de WhatsApp: son los primeros a recuperar con el hand off.</span></div>')
     elif ult['pct_tres'] is not None and ult['pct_tres'] < ATENCION_VERDE:
-        alerta = (f'<div class="entrega-alerta warn">A seguir: {pct(100 - ult["pct_tres"])} de los compradores inmediatos '
-                  f'todavía no escribió a un asesor ({rango}).</div>')
+        alerta = (f'<div class="entrega-alerta warn">{ICONO_ALERTA}<span><b>A seguir:</b> {pct(100 - ult["pct_tres"])} de los compradores inmediatos '
+                  f'todavía no escribió a un asesor ({rango}).</span></div>')
 
     # Evolución semanal
     minis = ''.join([
@@ -413,7 +419,8 @@ TEMPLATE = r"""<!doctype html>
   .sig-delta.bad {{ color: var(--color-bad); }}
   .sig-context {{ font-size: 0.78em; color: var(--color-fg-muted); border-top: 1px solid var(--color-border-line); padding-top: 6px; margin-top: 2px; }}
 
-  .entrega-alerta {{ border-radius: 10px; padding: 12px 16px; font-weight: 600; font-size: 0.95em; margin-bottom: 24px; }}
+  .entrega-alerta {{ border-radius: 10px; padding: 12px 16px; font-weight: 500; font-size: 0.95em; margin-bottom: 24px; display: flex; gap: 10px; align-items: flex-start; }}
+  .alerta-icono {{ flex: none; margin-top: 1px; }}
   .entrega-alerta.bad {{ background: color-mix(in srgb, var(--color-bad) 15%, transparent); color: var(--color-bad); border: 1px solid var(--color-bad); }}
   .entrega-alerta.warn {{ background: color-mix(in srgb, var(--color-warn) 15%, transparent); color: var(--color-warn); border: 1px solid var(--color-warn); }}
 
