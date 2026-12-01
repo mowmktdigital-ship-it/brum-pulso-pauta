@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pulso Comercial BRUM</title>
+<style>
+  :root {
+    --color-fg: #1a1a18; --color-fg-muted: #6b6b63; --color-bg: #ffffff; --color-panel: #f7f7f3;
+    --color-border-line: #e6e4dd; --color-ok: #2f7a3c; --color-warn: #b5750f; --color-bad: #b93c3c;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --font-serif: Georgia, "Times New Roman", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --color-fg: #ece9e2; --color-fg-muted: #9c9a92; --color-bg: #15140f; --color-panel: #1d1c16;
+      --color-border-line: #332f23; --color-ok: #6fc37c; --color-warn: #e2a640; --color-bad: #e2726a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --color-fg: #ece9e2; --color-fg-muted: #9c9a92; --color-bg: #15140f; --color-panel: #1d1c16;
+    --color-border-line: #332f23; --color-ok: #6fc37c; --color-warn: #e2a640; --color-bad: #e2726a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-family: var(--font-sans); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1, h2 { font-family: var(--font-serif); font-weight: 400; }
+  .eyebrow { font-size: 0.75em; letter-spacing: 1.5px; text-transform: uppercase; color: var(--color-fg-muted); margin: 0 0 6px; }
+  h1 { font-size: 1.9em; margin: 0 0 10px; }
+  .lead { font-size: 1.15em; margin: 0 0 8px; }
+  .note { color: var(--color-fg-muted); font-size: 0.85em; margin: 4px 0; max-width: 60em; }
+  .note.warn-note { color: var(--color-warn); }
+  header { margin-bottom: 32px; }
+  section { margin-bottom: 36px; }
+  h2 { font-size: 1.3em; margin: 0 0 8px; }
+  .section-note { color: var(--color-fg-muted); font-size: 0.9em; margin: 0 0 14px; max-width: 60em; }
+  a { color: inherit; }
+
+  .dash-table-wrap { overflow-x: auto; }
+  table.pulso-table { width: 100%; border-collapse: collapse; font-size: 0.9em; font-variant-numeric: tabular-nums; }
+  table.pulso-table th, table.pulso-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  table.pulso-table th { color: var(--color-fg-muted); font-weight: 600; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; white-space: normal; }
+  table.pulso-table td.num, table.pulso-table th.num { text-align: right; }
+  table.pulso-table td.wrap { white-space: normal; }
+  table.pulso-table td.strong { font-weight: 600; }
+  table.pulso-table .ref { color: var(--color-fg-muted); font-size: 0.85em; }
+  table.pulso-table tr.total-row td { background: var(--color-panel); }
+
+  .badge { display: inline-block; padding: 0.15em 0.6em; border-radius: 999px; font-size: 0.78em; font-weight: 600; white-space: nowrap; }
+  .badge.ok { background: color-mix(in srgb, var(--color-ok) 18%, transparent); color: var(--color-ok); }
+  .badge.warn { background: color-mix(in srgb, var(--color-warn) 18%, transparent); color: var(--color-warn); }
+  .badge.bad { background: color-mix(in srgb, var(--color-bad) 18%, transparent); color: var(--color-bad); }
+  .badge.nodata { background: var(--color-border-line); color: var(--color-fg-muted); }
+
+  .signals { display: grid; grid-template-columns: repeat(auto-fit, minmax(17em, 1fr)); gap: 14px; }
+  .sig-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-left-width: 4px; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .sig-card.ok { border-left-color: var(--color-ok); }
+  .sig-card.warn { border-left-color: var(--color-warn); }
+  .sig-card.bad { border-left-color: var(--color-bad); }
+  .sig-card.nodata, .sig-card.nometa { border-left-color: var(--color-border-line); border-left-style: dashed; }
+  .sig-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .sig-title { font-size: 0.85em; font-weight: 600; }
+  .sig-value { font-family: var(--font-serif); font-size: 2.2em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .sig-unit { font-family: var(--font-sans); font-size: 0.4em; color: var(--color-fg-muted); }
+  .sig-detail { font-size: 0.85em; }
+  .sig-delta { font-size: 0.8em; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+  .sig-delta.good { color: var(--color-ok); }
+  .sig-delta.bad { color: var(--color-bad); }
+  .sig-context { font-size: 0.78em; color: var(--color-fg-muted); border-top: 1px solid var(--color-border-line); padding-top: 6px; margin-top: 2px; }
+
+  .entrega-alerta { border-radius: 10px; padding: 12px 16px; font-weight: 600; font-size: 0.95em; margin-bottom: 24px; }
+  .entrega-alerta.bad { background: color-mix(in srgb, var(--color-bad) 15%, transparent); color: var(--color-bad); border: 1px solid var(--color-bad); }
+  .entrega-alerta.warn { background: color-mix(in srgb, var(--color-warn) 15%, transparent); color: var(--color-warn); border: 1px solid var(--color-warn); }
+
+  .chart-box { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  .minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(22em, 1fr)); gap: 14px; }
+  .chart-box.mini { margin-bottom: 0; }
+  .mini-title { font-size: 0.8em; color: var(--color-fg-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+  .vchart { display: flex; gap: 6px; align-items: flex-end; height: 120px; }
+  .vcol { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
+  .vbar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+  .vbar { width: 100%; background: var(--color-fg-muted); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .vcol:last-child .vbar { background: var(--color-fg); }
+  .vval { font-size: 0.68em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .vlab { font-size: 0.72em; color: var(--color-fg-muted); }
+
+  .hbar-row { display: grid; grid-template-columns: 14em 1fr 8.5em; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 0.85em; }
+  .hbar-label { color: var(--color-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hbar-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar-track { position: relative; height: 10px; border-radius: 999px; background: var(--color-border-line); }
+  .bar-fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; }
+  .goal-mark { position: absolute; left: 66.67%; top: -4px; width: 2px; height: 18px; background: var(--color-fg); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; font-size: 0.8em; color: var(--color-fg-muted); align-items: baseline; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(13em, 1fr)); gap: 14px; }
+  .kpi-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+  .kpi-label { font-size: 0.8em; color: var(--color-fg-muted); }
+  .kpi-value { font-family: var(--font-serif); font-size: 1.9em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .kpi-sub { font-size: 0.8em; color: var(--color-fg-muted); }
+  .alert-empty { color: var(--color-fg-muted); font-size: 0.9em; font-style: italic; }
+
+  details.methodology { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 10px; padding: 16px; }
+  details.methodology summary { cursor: pointer; font-weight: 600; }
+  details.methodology ul { margin: 10px 0 0; padding-left: 1.2em; }
+  details.methodology li { margin-bottom: 6px; color: var(--color-fg-muted); font-size: 0.9em; }
+  footer { color: var(--color-fg-muted); font-size: 0.8em; margin-top: 24px; }
+
+  @media (max-width: 600px) {
+    .hbar-row { grid-template-columns: 1fr 7.5em; }
+    .hbar-row .bar-track { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">BRUM — Comercial · Pulso (snapshot diario)</p>
+    <h1>Pulso Comercial</h1>
+    <p class="lead">Cómo vienen los leads del mes, la atención a quienes quieren comprar y los concesionarios.</p>
+    <p class="note">Mes: <b>noviembre</b> (cerrado). Semana analizada: <b>24/11 al 30/11</b>.
+      Esta página se regenera automáticamente una vez por día con el panel de Smart Chatting y el Excel de seguimiento.
+      La inversión, el costo por lead y el costo por venta están en la pestaña Pauta.</p>
+    <p class="note">Datos actualizados: <b>01/12/2026 11:33</b> · Excel al 01/12 11:30 · panel al 01/12 11:30</p>
+    
+  </header>
+
+  <div class="entrega-alerta bad">Alerta de la semana: 110 de 180 compradores inmediatos (61%) no escribieron a un asesor. 53 llegaron a tocar el botón de WhatsApp: son los primeros a recuperar con el hand off.</div>
+
+  <section id="senales">
+    <h2>Cómo viene lo comercial</h2>
+    <div class="signals"><div class="sig-card warn"><div class="sig-head"><span class="sig-title">¿Llegamos al objetivo de leads?</span><span class="badge warn">Atención</span></div><div class="sig-value">91% <span class="sig-unit">del objetivo</span></div><div class="sig-detail">1.301 leads de 1.435 · cierre de noviembre</div><div class="sig-context">7 de 24 concesionarios con objetivo quedaron debajo del 60% de su meta</div></div><div class="sig-card bad"><div class="sig-head"><span class="sig-title">¿Atendemos a los que quieren comprar?</span><span class="badge bad">No cumple</span></div><div class="sig-value">39% <span class="sig-unit">de los compradores inmediatos escribió a un asesor</span></div><div class="sig-detail">70 de 180 personas que dijeron comprar en menos de 30 días (24/11 al 30/11)</div><span class="sig-delta"><span class="sig-delta good">Semana anterior: 33% (+6 puntos)</span></span><div class="sig-context">53 tocaron el botón de WhatsApp y no escribieron · 57 sin contactar</div></div><div class="sig-card nometa"><div class="sig-head"><span class="sig-title">¿Cuántos pasan del chat a WhatsApp?</span><span class="badge nodata">Sin meta</span></div><div class="sig-value">26% <span class="sig-unit">de las charlas</span></div><div class="sig-detail">115 escribieron por WhatsApp de 441 charlas (24/11 al 30/11)</div><span class="sig-delta"><span class="sig-delta good">Semana anterior: 23% (+3 puntos)</span></span><div class="sig-context">85 tocaron el botón y no escribieron: son los primeros a recuperar</div></div><div class="sig-card warn"><div class="sig-head"><span class="sig-title">¿Usamos el hand off del panel?</span><span class="badge warn">Sin uso</span></div><div class="sig-value">0 <span class="sig-unit">hand off enviados en la semana</span></div><div class="sig-detail">Sobre 441 charlas (24/11 al 30/11)</div><span class="sig-delta">Semana anterior: 0</span><div class="sig-context">El hand off le muestra a la persona un mensaje en el chat para seguir por WhatsApp con un asesor</div></div><div class="sig-card nometa"><div class="sig-head"><span class="sig-title">Ventas registradas</span><span class="badge nodata">Sin meta</span></div><div class="sig-value">21 <span class="sig-unit">ventas en noviembre</span></div><div class="sig-detail">Según el Excel de seguimiento, por concesionario</div><div class="sig-context">Sumamos el semáforo cuando esté definido el objetivo de ventas del mes</div></div></div>
+  </section>
+
+  <section id="atencion">
+    <h2>¿A quiénes atendió un asesor?</h2>
+    <p class="section-note">Charlas del sitio de la última semana (24/11 al 30/11), según cuándo dijo la persona que piensa comprar.
+      "Escribieron" son los que siguieron por WhatsApp y ya están en el CRM.</p>
+    <div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Intención de compra</th><th class="num">Charlas</th><th class="num">Escribieron por WhatsApp</th><th class="num">Tocaron el botón y no escribieron</th><th class="num">Sin contactar</th><th class="num">% que escribió</th></tr></thead><tbody><tr><td class="strong">★★★ <span class="ref">Compra en menos de 30 días</span></td><td class="num">180</td><td class="num">70</td><td class="num">53</td><td class="num">57</td><td class="num strong">39%</td></tr><tr><td>★★ <span class="ref">Entre 1 y 3 meses</span></td><td class="num">143</td><td class="num">32</td><td class="num">24</td><td class="num">87</td><td class="num strong">22%</td></tr><tr><td>★ <span class="ref">4 meses o más</span></td><td class="num">72</td><td class="num">12</td><td class="num">8</td><td class="num">52</td><td class="num strong">17%</td></tr><tr><td>— <span class="ref">Todavía no lo dijo</span></td><td class="num">46</td><td class="num">1</td><td class="num">0</td><td class="num">45</td><td class="num strong">2%</td></tr><tr class="total-row"><td class="strong">Total</td><td class="num strong">441</td><td class="num strong">115</td><td class="num strong">85</td><td class="num strong">241</td><td class="num strong">26%</td></tr></tbody></table></div>
+  </section>
+
+  <section id="evolucion">
+    <h2>Evolución semanal</h2>
+    <p class="section-note">Últimas 5 semanas de 7 días, terminando ayer. La barra más oscura es la última semana.</p>
+    <div class="minis"><div class="chart-box mini"><div class="mini-title">% de compradores inmediatos que escribió</div><div class="vchart"><div class="vcol"><span class="vval">23%</span><div class="vbar-track"><div class="vbar" style="height:59.8%"></div></div><span class="vlab">02/11</span></div><div class="vcol"><span class="vval">34%</span><div class="vbar-track"><div class="vbar" style="height:87.0%"></div></div><span class="vlab">09/11</span></div><div class="vcol"><span class="vval">38%</span><div class="vbar-track"><div class="vbar" style="height:96.4%"></div></div><span class="vlab">16/11</span></div><div class="vcol"><span class="vval">33%</span><div class="vbar-track"><div class="vbar" style="height:84.0%"></div></div><span class="vlab">23/11</span></div><div class="vcol"><span class="vval">39%</span><div class="vbar-track"><div class="vbar" style="height:100.0%"></div></div><span class="vlab">30/11</span></div></div></div><div class="chart-box mini"><div class="mini-title">Charlas por semana</div><div class="vchart"><div class="vcol"><span class="vval">96</span><div class="vbar-track"><div class="vbar" style="height:21.8%"></div></div><span class="vlab">02/11</span></div><div class="vcol"><span class="vval">174</span><div class="vbar-track"><div class="vbar" style="height:39.5%"></div></div><span class="vlab">09/11</span></div><div class="vcol"><span class="vval">208</span><div class="vbar-track"><div class="vbar" style="height:47.2%"></div></div><span class="vlab">16/11</span></div><div class="vcol"><span class="vval">411</span><div class="vbar-track"><div class="vbar" style="height:93.2%"></div></div><span class="vlab">23/11</span></div><div class="vcol"><span class="vval">441</span><div class="vbar-track"><div class="vbar" style="height:100.0%"></div></div><span class="vlab">30/11</span></div></div></div><div class="chart-box mini"><div class="mini-title">% de charlas que pasa a WhatsApp</div><div class="vchart"><div class="vcol"><span class="vval">18%</span><div class="vbar-track"><div class="vbar" style="height:61.4%"></div></div><span class="vlab">02/11</span></div><div class="vcol"><span class="vval">20%</span><div class="vbar-track"><div class="vbar" style="height:69.7%"></div></div><span class="vlab">09/11</span></div><div class="vcol"><span class="vval">29%</span><div class="vbar-track"><div class="vbar" style="height:100.0%"></div></div><span class="vlab">16/11</span></div><div class="vcol"><span class="vval">23%</span><div class="vbar-track"><div class="vbar" style="height:81.0%"></div></div><span class="vlab">23/11</span></div><div class="vcol"><span class="vval">26%</span><div class="vbar-track"><div class="vbar" style="height:90.4%"></div></div><span class="vlab">30/11</span></div></div></div><div class="chart-box mini"><div class="mini-title">Tocaron el botón y no escribieron</div><div class="vchart"><div class="vcol"><span class="vval">1</span><div class="vbar-track"><div class="vbar" style="height:2.0%"></div></div><span class="vlab">02/11</span></div><div class="vcol"><span class="vval">2</span><div class="vbar-track"><div class="vbar" style="height:2.4%"></div></div><span class="vlab">09/11</span></div><div class="vcol"><span class="vval">12</span><div class="vbar-track"><div class="vbar" style="height:14.1%"></div></div><span class="vlab">16/11</span></div><div class="vcol"><span class="vval">67</span><div class="vbar-track"><div class="vbar" style="height:78.8%"></div></div><span class="vlab">23/11</span></div><div class="vcol"><span class="vval">85</span><div class="vbar-track"><div class="vbar" style="height:100.0%"></div></div><span class="vlab">30/11</span></div></div></div></div>
+  </section>
+
+  <section id="concesionarios">
+    <h2>Concesionarios: leads contra objetivo</h2>
+    <p class="section-note">9 de 24 concesionarios con objetivo quedaron en su meta o arriba, 8 entre el 60% y el 99%
+      y 7 debajo del 60%. La línea marca el 100% del objetivo. Fuente: Excel de seguimiento (proyección a fin de mes).</p>
+    <div class="chart-box"><div class="hbar-row"><span class="hbar-label" title="Chery SVA">Chery SVA</span><div class="bar-track"><div class="bar-fill" style="width:94.4%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">85/60 · 142%</span></div><div class="hbar-row"><span class="hbar-label" title="Autogen">Autogen</span><div class="bar-track"><div class="bar-fill" style="width:90.0%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">81/60 · 135%</span></div><div class="hbar-row"><span class="hbar-label" title="Beta Automotores">Beta Automotores</span><div class="bar-track"><div class="bar-fill" style="width:90.0%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">189/140 · 135%</span></div><div class="hbar-row"><span class="hbar-label" title="GWM AutoSmart">GWM AutoSmart</span><div class="bar-track"><div class="bar-fill" style="width:84.4%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">76/60 · 127%</span></div><div class="hbar-row"><span class="hbar-label" title="Toyota Federico">Toyota Federico</span><div class="bar-track"><div class="bar-fill" style="width:83.3%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">75/60 · 125%</span></div><div class="hbar-row"><span class="hbar-label" title="ITAL ROUEN S.A.">ITAL ROUEN S.A.</span><div class="bar-track"><div class="bar-fill" style="width:82.2%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">74/60 · 123%</span></div><div class="hbar-row"><span class="hbar-label" title="LNG Olivieri">LNG Olivieri</span><div class="bar-track"><div class="bar-fill" style="width:72.2%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">65/60 · 108%</span></div><div class="hbar-row"><span class="hbar-label" title="Strianese Ford">Strianese Ford</span><div class="bar-track"><div class="bar-fill" style="width:71.1%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">16/15 · 107%</span></div><div class="hbar-row"><span class="hbar-label" title="Grupo SVA">Grupo SVA</span><div class="bar-track"><div class="bar-fill" style="width:68.9%;background:var(--color-ok)"></div><div class="goal-mark"></div></div><span class="hbar-value">62/60 · 103%</span></div><div class="hbar-row"><span class="hbar-label" title="BYD Autotian">BYD Autotian</span><div class="bar-track"><div class="bar-fill" style="width:60.0%;background:var(--color-warn)"></div><div class="goal-mark"></div></div><span class="hbar-value">54/60 · 90%</span></div><div class="hbar-row"><span class="hbar-label" title="Toyota Olivieri">Toyota Olivieri</span><div class="bar-track"><div class="bar-fill" style="width:58.9%;background:var(--color-warn)"></div><div class="goal-mark"></div></div><span class="hbar-value">53/60 · 88%</span></div><div class="hbar-row"><span class="hbar-label" title="Grupo SVA Citroen">Grupo SVA Citroen</span><div class="bar-track"><div class="bar-fill" style="width:53.3%;background:var(--color-warn)"></div><div class="goal-mark"></div></div><span class="hbar-value">48/60 · 80%</span></div><div class="hbar-row"><span class="hbar-label" title="Ford Taraborelli">Ford Taraborelli</span><div class="bar-track"><div class="bar-fill" style="width:53.3%;background:var(--color-warn)"></div><div class="goal-mark"></div></div><span class="hbar-value">16/20 · 80%</span></div><div class="hbar-row"><span class="hbar-label" title="Leapmotor SVA">Leapmotor SVA</span><div class="bar-track"><div class="bar-fill" style="width:51.1%;background:var(--color-warn)"></div><div class="goal-mark"></div></div><span class="hbar-value">46/60 · 77%</span></div><div class="hbar-row"><span class="hbar-label" title="Chery Nave Motors">Chery Nave Motors</span><div class="bar-track"><div class="bar-fill" style="width:47.8%;background:var(--color-warn)"></div><div class="goal-mark"></div></div><span class="hbar-value">43/60 · 72%</span></div><div class="hbar-row"><span class="hbar-label" title="Renault Lumiere">Renault Lumiere</span><div class="bar-track"><div class="bar-fill" style="width:45.6%;background:var(--color-warn)"></div><div class="goal-mark"></div></div><span class="hbar-value">41/60 · 68%</span></div><div class="hbar-row"><span class="hbar-label" title="Baic SVA">Baic SVA</span><div class="bar-track"><div class="bar-fill" style="width:44.4%;background:var(--color-warn)"></div><div class="goal-mark"></div></div><span class="hbar-value">40/60 · 67%</span></div><div class="hbar-row"><span class="hbar-label" title="Chery Zay">Chery Zay</span><div class="bar-track"><div class="bar-fill" style="width:32.2%;background:var(--color-bad)"></div><div class="goal-mark"></div></div><span class="hbar-value">29/60 · 48%</span></div><div class="hbar-row"><span class="hbar-label" title="Baic Nordelta">Baic Nordelta</span><div class="bar-track"><div class="bar-fill" style="width:31.1%;background:var(--color-bad)"></div><div class="goal-mark"></div></div><span class="hbar-value">28/60 · 47%</span></div><div class="hbar-row"><span class="hbar-label" title="MB Autos - Baic">MB Autos - Baic</span><div class="bar-track"><div class="bar-fill" style="width:30.0%;background:var(--color-bad)"></div><div class="goal-mark"></div></div><span class="hbar-value">27/60 · 45%</span></div><div class="hbar-row"><span class="hbar-label" title="Baic Robayna">Baic Robayna</span><div class="bar-track"><div class="bar-fill" style="width:26.7%;background:var(--color-bad)"></div><div class="goal-mark"></div></div><span class="hbar-value">24/60 · 40%</span></div><div class="hbar-row"><span class="hbar-label" title="Collins Automotores S.A">Collins Automotores S.A</span><div class="bar-track"><div class="bar-fill" style="width:20.0%;background:var(--color-bad)"></div><div class="goal-mark"></div></div><span class="hbar-value">18/60 · 30%</span></div><div class="hbar-row"><span class="hbar-label" title="GWM Devoto">GWM Devoto</span><div class="bar-track"><div class="bar-fill" style="width:13.3%;background:var(--color-bad)"></div><div class="goal-mark"></div></div><span class="hbar-value">12/60 · 20%</span></div><div class="hbar-row"><span class="hbar-label" title="Nisscar">Nisscar</span><div class="bar-track"><div class="bar-fill" style="width:11.1%;background:var(--color-bad)"></div><div class="goal-mark"></div></div><span class="hbar-value">10/60 · 17%</span></div>
+      <div class="legend"><span><span class="badge ok">Llega</span> 100% o más</span>
+        <span><span class="badge warn">Cerca</span> entre 60% y 99%</span>
+        <span><span class="badge bad">Atrasado</span> menos del 60%</span></div>
+    </div>
+    <p class="note">Además hay 44 concesionarios sin objetivo cargado, que suman 89 leads.</p>
+  </section>
+
+  <section id="nutricion">
+    <h2>Leads para nutrir</h2>
+    <div class="kpis">
+      <div class="kpi-card"><span class="kpi-label">Compran en 1 mes o más</span><span class="kpi-value">575</span>
+        <span class="kpi-sub">47% de 1.234 charlas · 03/11 al 30/11</span></div>
+      <div class="kpi-card"><span class="kpi-label">Qué hacemos con ellos</span>
+        <span class="kpi-sub">Son personas que todavía no están para comprar. La propuesta es acompañarlas con contenido
+        hasta que estén listas, y contactar a los leads 30 días después del hand off al concesionario para saber si compraron.</span></div>
+    </div>
+  </section>
+
+  <section id="notas">
+    <h2>Notas de cambios</h2>
+    <p class="section-note">Cambios en la pauta o en la medición que explican saltos en los números.</p>
+    <div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Fecha</th><th>Cambio</th></tr></thead><tbody><tr><td>20/11</td><td class="wrap">Meta: frenamos Tráfico y pasamos ese presupuesto a Oportunidades. El botón &quot;Consultar&quot; de WhatsApp pasa a contar como conversión y sumamos remarketing de Instagram sin los leads que ya dejaron sus datos.</td></tr><tr><td>16/11</td><td class="wrap">Google: corregimos la conversión de Search BYD, dimos de baja las conversiones viejas y activamos las Señales de Google.</td></tr><tr><td>13/11</td><td class="wrap">Meta: pausa de las campañas de tráfico.</td></tr><tr><td>27/10</td><td class="wrap">Google Ads: cambio del evento de conversión. Desde esa fecha Ads muestra menos conversiones: no es una caída real.</td></tr></tbody></table></div>
+  </section>
+
+  <section id="metodologia">
+    <details class="methodology">
+      <summary>Cómo se construye este pulso</summary>
+      <ul>
+        <li><b>Atención y charlas:</b> lista de pre-leads del panel de Smart Chatting, por semana de 7 días. "Escribieron" = la persona siguió por WhatsApp (tiene lead en el CRM); "tocaron el botón y no escribieron" y "sin contactar" salen de la misma lista. Solo se publican totales: ningún dato de personas.</li>
+        <li><b>Compradores inmediatos:</b> los que dijeron en la charla que compran en menos de 30 días (3 estrellas). Semáforo propuesto, a validar con Brum: verde desde 60% que escribe a un asesor, amarillo desde 40%, rojo debajo.</li>
+        <li><b>Objetivo de leads:</b> fila TOTAL de la hoja "INV x CONCE Proyeccion" del Excel de seguimiento. Usa la misma proyección y los mismos umbrales que la pestaña Pauta (verde desde 100%, amarillo desde 80%), para que las dos pestañas muestren el mismo número.</li>
+        <li><b>Concesionarios:</b> proyección a fin de mes contra el objetivo de cada uno. Atrasado = menos del 60% del objetivo, el mismo criterio que Pauta.</li>
+        <li><b>Leads para nutrir:</b> charlas de las últimas 4 semanas que dijeron comprar en 1 mes o más (1 y 2 estrellas).</li>
+        <li><b>Qué sumamos próximamente:</b> el origen de cada lead en el CRM (esta semana, 0 charlas lo traen), el estado de venta de cada lead para medir conversión por canal, y las sesiones del sitio de GA4 para completar el funnel.</li>
+      </ul>
+    </details>
+  </section>
+
+  <footer>Pulso Comercial BRUM · snapshot generado automáticamente por MOW Digital · no requiere inicio de sesión</footer>
+</div>
+</body>
+</html>
