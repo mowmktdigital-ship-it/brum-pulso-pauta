@@ -166,8 +166,9 @@ def build_channel_rows(excel_values, resumen_mes=None):
         'leads': parse_num(g(2)), 'inversion': parse_num(g(7)), 'cpl': parse_num(g(8)),
         'ventas': parse_num(g(4)), 'tasa_conv': None,
     }
-    if resumen_mes:
-        overall['ventas'] = sum(r['ventas'] or 0 for r in rows)
+    # 01/12: el TOTAL de ventas sale siempre del Excel (fila TOTAL, columna VENTAS), igual que la
+    # pestaña Comercial. El desglose por canal sale de Resumen; si no suma lo mismo, se aclara.
+    overall['ventas_canal'] = sum(r['ventas'] or 0 for r in rows) if resumen_mes else None
     if overall['ventas'] is not None and overall['leads']:
         overall['tasa_conv'] = overall['ventas'] / overall['leads'] * 100
     return rows, overall
@@ -925,8 +926,7 @@ def render_signals(sig, week_ago):
                 'ritmo': sig['ritmo']['valor']}[key]
 
     cards = [
-        ('¿Llegamos al objetivo de leads?', pct(sig['proy']['valor'], 0) if sig['proy']['valor'] is not None else '—',
-         'proyectado', sig['proy'], delta('proy_pct', lambda v: pct(v, 0), True)),
+        # 01/12: la tarjeta de objetivo de leads vive en la pestaña Comercial; acá queda la barra de avance.
         ('¿El lead pago está caro o barato?', money(sig['cpl']['valor']) if sig['cpl']['valor'] is not None else '—',
          'costo por lead de la pauta', sig['cpl'], delta('cpl_pauta', money, False)),
         ('¿Vamos bien de ritmo de gasto?', money_m(sig['gasto']['valor']),
@@ -1068,7 +1068,17 @@ def main():
     google_rows = build_google_rows(google_raw)
     excel_rows = build_excel_rows(excel_values)
 
-    now = datetime.datetime.now()
+    hoy_real = datetime.datetime.now()
+    now = hoy_real
+    # 01/12 (Agos): mientras el Excel de Lu siga en el mes anterior (sus "días transcurridos" son más
+    # que el día de hoy), el tablero muestra el CIERRE de ese mes en vez de mezclar meses.
+    try:
+        dias_trans_excel = int(parse_num(excel_values[1][7]))
+    except (IndexError, TypeError, ValueError):
+        dias_trans_excel = None
+    mes_cerrado = bool(dias_trans_excel and dias_trans_excel > hoy_real.day)
+    if mes_cerrado:
+        now = (hoy_real.replace(day=1, hour=23, minute=59, second=0, microsecond=0) - datetime.timedelta(days=1))
     summary = calc_account_summary(excel_rows, meta_rows, google_rows, now)
     gap_rows = calc_excel_gap(excel_rows, meta_rows, google_rows)
     dealer_rows = calc_dealer_cpl(excel_rows)
@@ -1096,11 +1106,12 @@ def main():
     escala_meta = render_escala_meta(load_optional('meta_adsets.json', []),
                                      leads_sheet_por_marca(excel_values, load_optional('marcas_values.json', [])))
     historico_html = render_historico(blocks, now)
-    signals_html = render_signals(signals, history_week_ago(history, now.date()))
+    signals_html = render_signals(signals, history_week_ago(history, hoy_real.date()))
+    dias_mes_real = (datetime.date(hoy_real.year + (hoy_real.month == 12), hoy_real.month % 12 + 1, 1) - datetime.timedelta(days=1)).day
     entrega_alertas, entrega_lineas = calc_entrega(
-        load_optional('meta_daily.json', []), history, google_raw, presupuesto, now, summary['dias_totales'])
+        load_optional('meta_daily.json', []), history, google_raw, presupuesto, hoy_real, dias_mes_real)
     entrega_html = render_entrega(entrega_alertas, entrega_lineas)
-    history = update_history(history, signals, now.date(), {
+    history = update_history(history, signals, hoy_real.date(), {
         'meta_acum': summary['gasto_meta'],
         'google_acum': None if google_unavailable else summary['gasto_google'],
         'google_as_of': None if google_unavailable else google_raw.get('as_of'),
@@ -1245,6 +1256,12 @@ def main():
             ventas=num(channel_total['ventas']) if channel_total['ventas'] is not None else '—',
             tasa=pct(channel_total['tasa_conv'], 2) if channel_total['tasa_conv'] is not None else '—',
         )
+    if channel_total and channel_total.get('ventas_canal') is not None and channel_total.get('ventas') is not None \
+            and round(channel_total['ventas_canal']) != round(channel_total['ventas']):
+        channel_tr += ('<tr><td colspan="6" class="wrap note">El total de ventas ({t}) es el del Excel de seguimiento, '
+                       'igual que en la pestaña Comercial. El desglose por canal (pestaña Resumen) suma {c}: la diferencia '
+                       'está en revisión con quien carga el Excel.</td></tr>').format(
+            t=num(channel_total['ventas']), c=num(channel_total['ventas_canal']))
     if not channel_tr:
         channel_tr = '<tr><td colspan="6">—</td></tr>'
 
@@ -1264,6 +1281,10 @@ def main():
     bar_fill_pct = min(100, avance_pct) if avance_pct is not None else 0
     bar_proj_pct = min(100, proyeccion_pct) if proyeccion_pct is not None else 0
 
+    if mes_cerrado:
+        periodo_html = 'Mes: <b>{} (cerrado)</b>. El Excel de seguimiento todavía está en ese mes: este tablero pasa solo al mes nuevo cuando se actualice.'.format(MESES[now.month - 1].lower())
+    else:
+        periodo_html = 'Mes en curso: <b>01/{m:02d} al {d:02d}/{m:02d}/{y}</b> (día {d} de {t}).'.format(m=now.month, d=now.day, y=now.year, t=summary['dias_totales'])
     periodo_label = f"01/{now.month:02d} al {now.day:02d}/{now.month:02d}/{now.year}"
     gap_pct_label = f"{summary['gap_pct']:.1f}".replace('.', ',') + '% del gasto real'
     headline = 'El gasto real de plataforma es {} mayor que lo que el Excel de Lu tiene cargado.'.format(money(summary['gap_total'])) if summary['gap_total'] >= 0 else 'El Excel de Lu tiene cargado {} más que el gasto real de plataforma.'.format(money(abs(summary['gap_total'])))
@@ -1285,10 +1306,11 @@ def main():
             '{as_of}. En cuanto se pueda volver a consultar, se actualiza solo.</p>'
         ).format(as_of=esc(google_raw.get('as_of', '?')))
 
-    updated_at = now.strftime('%d/%m/%Y %H:%M')
+    updated_at = hoy_real.strftime('%d/%m/%Y %H:%M')
 
     html = TEMPLATE.format(
         updated_at=updated_at,
+        periodo_html=periodo_html,
         periodo_label=periodo_label,
         dia=now.day,
         dias_totales=summary['dias_totales'],
@@ -1455,7 +1477,7 @@ TEMPLATE = r"""<!doctype html>
     <h1>Pulso de Pauta</h1>
     <p class="lead">Gasto real de pauta del mes (Meta + Google): {gasto_total}.</p>
     <p class="note">
-      Mes en curso: <b>{periodo_label}</b> (día {dia} de {dias_totales}).
+      {periodo_html}
       Esta página se regenera automáticamente una vez por día con datos de Meta Ads, Google Ads y el Excel de Lu.
       El diagnóstico narrativo, las recomendaciones y el seguimiento de pedidos siguen exclusivamente en el PDF semanal.
     </p>
