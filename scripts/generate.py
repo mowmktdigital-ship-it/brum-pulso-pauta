@@ -1058,6 +1058,207 @@ def update_history(history, sig, today, extra=None):
     return history[-120:]
 
 
+# ---------------------------------------------------------------------------
+# COMPARACIÓN CONTRA EL MISMO PERÍODO DEL MES ANTERIOR (agregado 03/12, pedido de Agos).
+# Día 1 a N del mes en curso contra día 1 a N del mes anterior. Meta sale de la API
+# (meta_prev.json); Google y leads del Excel salen del valor guardado en history.json el
+# mismo día del mes anterior. Sin ese valor guardado, la fila muestra "sin dato".
+# ---------------------------------------------------------------------------
+def _mes_anterior(d):
+    ult = d.replace(day=1) - datetime.timedelta(days=1)
+    return ult.replace(day=min(d.day, ult.day)), ult.day
+
+
+def _hist_mes_dato(h):
+    """Mes de los datos de una entrada de history. Las entradas viejas sin 'mes_dato'
+    solo se aceptan si son anteriores al 01/12/2026 (antes existía el modo cierre)."""
+    if h.get('mes_dato'):
+        return h['mes_dato']
+    f = h.get('fecha') or ''
+    return f[:7] if f and f < '2026-12-01' else None
+
+
+def _hist_dia(history, fecha):
+    iso = fecha.isoformat()
+    return next((h for h in history if h.get('fecha') == iso and _hist_mes_dato(h) == iso[:7]), None)
+
+
+def _meta_leads(meta_rows):
+    return sum((r['resultado'] or 0) for r in meta_rows if r['resultado_tipo'] == 'leads')
+
+
+def calc_comparativo(meta_rows, meta_prev_raw, history, summary, google_unavailable, now):
+    prev_dia, _ = _mes_anterior(now.date() if hasattr(now, 'date') else now)
+    h_prev = _hist_dia(history, prev_dia)
+    filas = []
+    prev_rows = None
+    if meta_prev_raw:
+        prev_rows = build_meta_rows([dict(e, effective_status='ACTIVE') for e in meta_prev_raw])
+        prev_rows = [r for r in prev_rows if r['campana'] not in EXCLUDED_CAMPAIGN_NAMES]
+    m_g, m_l = summary['gasto_meta'], _meta_leads(meta_rows)
+    p_g = sum(r['gasto'] for r in prev_rows) if prev_rows is not None else None
+    p_l = _meta_leads(prev_rows) if prev_rows is not None else None
+    filas.append(('Gasto Meta Ads', m_g, p_g, money, None, 'API de Meta'))
+    filas.append(('Leads Meta Ads (según Meta)', m_l, p_l, num, True, 'API de Meta'))
+    filas.append(('Costo por lead Meta Ads (según Meta)', (m_g / m_l) if m_l else None,
+                  (p_g / p_l) if p_l else None, money, False, 'API de Meta'))
+    g_prev = h_prev.get('google_acum') if h_prev else None
+    filas.append(('Gasto Google Ads', None if google_unavailable else summary['gasto_google'], g_prev, money, None,
+                  'guardado el ' + prev_dia.strftime('%d/%m')))
+    filas.append(('Leads reales (Excel de Lu)', summary['leads_totales'], h_prev.get('leads') if h_prev else None,
+                  num, True, 'guardado el ' + prev_dia.strftime('%d/%m')))
+    return filas, prev_dia
+
+
+def render_comparativo(filas, prev_dia, now):
+    tr = ''
+    for nombre, act, ant, fmt, mas_es_mejor, fuente in filas:
+        if act is None or ant is None or not ant:
+            var = '<span class="cmp sin">sin dato del mes anterior</span>'
+        else:
+            d = (act - ant) / ant * 100
+            if abs(d) < 0.5:
+                var = '<span class="cmp">= igual</span>'
+            else:
+                sube = d > 0
+                cls = '' if mas_es_mejor is None else ('good' if sube == mas_es_mejor else 'bad')
+                var = '<span class="cmp {c}">{a} {p}</span>'.format(
+                    c=cls, a='▲' if sube else '▼', p=pct(abs(d), 0))
+        tr += ('<tr><td>{n}</td><td class="num">{a}</td><td class="num">{b}</td><td class="num">{v}</td>'
+               '<td class="ref">{f}</td></tr>').format(
+            n=esc(nombre), a=fmt(act) if act is not None else '—', b=fmt(ant) if ant is not None else '—',
+            v=var, f=esc(fuente))
+    return (
+        '<section id="comparativo"><h2>Contra el mismo período del mes anterior</h2>'
+        '<p class="section-note">Del 01 al {d:02d}/{m:02d} contra del 01 al {pd:02d}/{pm:02d}. Verde = mejor, rojo = peor; '
+        'el gasto va sin color porque subir o bajar no es bueno ni malo por sí solo. Google y leads del Excel '
+        'se comparan contra lo que el tablero guardó ese día del mes anterior: si ese día no hay dato guardado, '
+        'la fila dice "sin dato".</p><div class="dash-table-wrap"><table class="pulso-table"><thead><tr>'
+        '<th>Indicador</th><th class="num">Este mes</th><th class="num">Mes anterior</th><th class="num">Variación</th>'
+        '<th>Fuente del mes anterior</th></tr></thead><tbody>{tr}</tbody></table></div></section>'
+    ).format(d=now.day, m=now.month, pd=prev_dia.day, pm=prev_dia.month, tr=tr)
+
+
+# ---------------------------------------------------------------------------
+# EVOLUCIÓN MES A MES (agregado 03/12): todos los meses cerrados de la pestaña Resumen,
+# fila Total Paid, con flecha contra el mes anterior.
+# ---------------------------------------------------------------------------
+def render_evolucion(blocks):
+    meses = []
+    for idx, b in blocks.items():
+        tp = (b or {}).get('total paid')
+        if tp and tp.get('inv'):
+            meses.append((MESES[idx].capitalize(), tp, b))
+    if not meses:
+        return '<p class="section-note">Sin datos en la pestaña Resumen del Excel de Lu.</p>'
+
+    def flecha(act, ant, mas_es_mejor):
+        if act is None or ant is None or not ant:
+            return ''
+        d = (act - ant) / ant * 100
+        if abs(d) < 0.5:
+            return ' <span class="cmp">=</span>'
+        sube = d > 0
+        cls = '' if mas_es_mejor is None else ('good' if sube == mas_es_mejor else 'bad')
+        return ' <span class="cmp {c}">{a}{p}</span>'.format(c=cls, a='▲' if sube else '▼', p=pct(abs(d), 0))
+
+    def met(tp):
+        inv, leads, ventas = tp.get('inv'), tp.get('leads'), tp.get('ventas')
+        return {'inv': inv, 'leads': leads, 'ventas': ventas,
+                'cpl': (inv / leads) if inv and leads else None,
+                'cpv': (inv / ventas) if inv and ventas else None,
+                'conv': (ventas / leads * 100) if ventas is not None and leads else None}
+    cols = [('inv', money, None), ('leads', num, True), ('cpl', money, False),
+            ('ventas', num, True), ('cpv', money, False), ('conv', lambda v: pct(v, 2), True)]
+    tr, prev = '', None
+    for nombre, tp, _ in meses:
+        m = met(tp)
+        celdas = ''
+        for k, fmt, mejor in cols:
+            v = m[k]
+            celdas += '<td class="num">{v}{f}</td>'.format(
+                v=fmt(v) if v is not None else '—', f=flecha(v, prev[k] if prev else None, mejor))
+        tr += '<tr><td>{n}</td>{c}</tr>'.format(n=esc(nombre), c=celdas)
+        prev = m
+    tabla = ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Mes</th>'
+             '<th class="num">Inversión pauta</th><th class="num">Leads pauta</th><th class="num">Costo por lead</th>'
+             '<th class="num">Ventas pauta</th><th class="num">Costo por venta</th>'
+             '<th class="num">Conversión a venta</th></tr></thead><tbody>' + tr + '</tbody></table></div>')
+
+    # Costo por lead por canal, últimos 6 meses (7 leídos para tener la flecha del primero)
+    canal_tr = ''
+    ult = meses[-7:]
+    for key, nombre in CANALES_PAGOS:
+        celdas, ant, hay = '', None, False
+        for i, (_, _, b) in enumerate(ult):
+            c = (b or {}).get(key)
+            v = (c['inv'] / c['leads']) if c and c.get('inv') and c.get('leads') else None
+            if i == 0 and len(ult) == 7:
+                ant = v
+                continue
+            hay = hay or v is not None
+            celdas += '<td class="num">{v}{f}</td>'.format(v=money(v) if v is not None else '—', f=flecha(v, ant, False))
+            ant = v
+        if hay:
+            canal_tr += '<tr><td>{n}</td>{c}</tr>'.format(n=esc(nombre), c=celdas)
+    canal = ''
+    if canal_tr:
+        canal = ('<h3 class="sub">Costo por lead por canal</h3><div class="dash-table-wrap"><table class="pulso-table">'
+                 '<thead><tr><th>Canal</th>' + ''.join('<th class="num">{}</th>'.format(esc(n[:3])) for n, _, _ in ult[-6:])
+                 + '</tr></thead><tbody>' + canal_tr + '</tbody></table></div>')
+    return tabla + canal
+
+
+ARCHIVO_DIR = 'archivo'
+
+
+def selector_mes_html():
+    """Selector de mes. Lee archivo/meses.json en el navegador, así las fotos viejas
+    también ven los meses que se archiven después."""
+    return r"""<div class="mes-sel-wrap" id="mes-sel-wrap" hidden>
+      <label for="mes-sel">Ver mes:</label>
+      <select id="mes-sel"></select>
+    </div>
+    <script>
+    (function () {
+      var NOMBRES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+      var enArchivo = location.pathname.indexOf('/archivo/') !== -1;
+      var base = enArchivo ? '' : 'archivo/';
+      var actual = enArchivo ? '../pauta.html' : 'pauta.html';
+      var m = location.pathname.match(/pauta-(\d{4}-\d{2})\.html/);
+      var aqui = m ? m[1] : 'actual';
+      function nombre(ym) { var p = ym.split('-'); return NOMBRES[parseInt(p[1], 10) - 1] + ' ' + p[0]; }
+      fetch(base + 'meses.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        var sel = document.getElementById('mes-sel');
+        var o = document.createElement('option');
+        o.value = actual; o.textContent = (d.en_curso ? nombre(d.en_curso) + ' · ' : '') + 'último dato';
+        if (aqui === 'actual') o.selected = true;
+        sel.appendChild(o);
+        (d.cerrados || []).slice().sort().reverse().forEach(function (ym) {
+          var op = document.createElement('option');
+          op.value = base + 'pauta-' + ym + '.html'; op.textContent = nombre(ym) + ' · cierre';
+          if (aqui === ym) op.selected = true;
+          sel.appendChild(op);
+        });
+        if (sel.options.length > 1) document.getElementById('mes-sel-wrap').hidden = false;
+        sel.addEventListener('change', function () { location.href = sel.value; });
+      }).catch(function () {});
+    })();
+    </script>"""
+
+
+def escribir_archivo(html_archivo, now, en_curso):
+    """Guarda la foto del mes en archivo/pauta-YYYY-MM.html y actualiza archivo/meses.json."""
+    d = os.path.join(HERE, ARCHIVO_DIR)
+    os.makedirs(d, exist_ok=True)
+    if html_archivo is not None:
+        with open(os.path.join(d, 'pauta-{}.html'.format(now.strftime('%Y-%m'))), 'w', encoding='utf-8') as f:
+            f.write(html_archivo)
+    meses = sorted(n[6:13] for n in os.listdir(d) if n.startswith('pauta-') and n.endswith('.html'))
+    with open(os.path.join(d, 'meses.json'), 'w', encoding='utf-8') as f:
+        json.dump({'en_curso': en_curso, 'cerrados': [m for m in meses if m != en_curso]}, f, ensure_ascii=False)
+
+
 def main():
     meta_raw = load('meta_raw.json')
     google_raw = load('google_raw.json')
@@ -1111,10 +1312,20 @@ def main():
     entrega_alertas, entrega_lineas = calc_entrega(
         load_optional('meta_daily.json', []), history, google_raw, presupuesto, hoy_real, dias_mes_real)
     entrega_html = render_entrega(entrega_alertas, entrega_lineas)
+    if mes_cerrado:
+        comparativo_html = ''
+    else:
+        cmp_filas, cmp_prev = calc_comparativo(meta_rows, load_optional('meta_prev.json', []), history,
+                                               summary, google_unavailable, now)
+        comparativo_html = render_comparativo(cmp_filas, cmp_prev, now)
+    evolucion_html = render_evolucion(blocks)
     history = update_history(history, signals, hoy_real.date(), {
         'meta_acum': summary['gasto_meta'],
         'google_acum': None if google_unavailable else summary['gasto_google'],
         'google_as_of': None if google_unavailable else google_raw.get('as_of'),
+        'mes_dato': now.strftime('%Y-%m'),
+        'leads': summary['leads_totales'],
+        'meta_leads': _meta_leads(meta_rows),
     })
     with open(os.path.join(HERE, 'history.json'), 'w', encoding='utf-8') as f:
         json.dump(history, f, ensure_ascii=False, indent=1)
@@ -1309,6 +1520,8 @@ def main():
     updated_at = hoy_real.strftime('%d/%m/%Y %H:%M')
 
     html = TEMPLATE.format(
+        archivo_banner_html='<!--ARCHIVO-->', selector_mes_html=selector_mes_html(),
+        comparativo_html=comparativo_html, evolucion_html=evolucion_html,
         updated_at=updated_at,
         periodo_html=periodo_html,
         periodo_label=periodo_label,
@@ -1339,6 +1552,17 @@ def main():
         signals_html=signals_html,
         entrega_html=entrega_html, cpv_rows=cpv_rows, cpv_mes=cpv_mes, escala_google=escala_google, escala_meta=escala_meta, creatividades_rows=creatividades_rows, trafico_rows=trafico_rows, historico_html=historico_html,
     )
+
+    # Foto del mes (03/12): solo en modo normal, así la foto final del mes es la del último día
+    # del mes y no mezcla el Google Ads del mes nuevo (la planilla de Tomás solo trae el mes en curso).
+    html_archivo = None
+    if not mes_cerrado:
+        banner = ('<p class="archivo-banner">Foto del cierre de {mes} {y}: así quedó el tablero el {d}. '
+                  'Estos números ya no se actualizan.</p>').format(
+            mes=MESES[now.month - 1].lower(), y=now.year, d=hoy_real.strftime('%d/%m/%Y'))
+        html_archivo = html.replace('<!--ARCHIVO-->', banner)
+    escribir_archivo(html_archivo, now, now.strftime('%Y-%m'))
+    html = html.replace('<!--ARCHIVO-->', '')
 
     out_path = os.path.join(HERE, 'output.html')
     with open(out_path, 'w', encoding='utf-8') as f:
@@ -1463,6 +1687,19 @@ TEMPLATE = r"""<!doctype html>
   h3.sub {{ font-size: 0.85em; font-weight: 600; margin: 18px 0 8px; color: var(--color-fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }}
   .badge.nodata, .badge.nometa {{ background: transparent; color: var(--color-fg-muted); border: 1px dashed var(--color-fg-muted); }}
 
+  .cmp {{ font-size: 0.85em; color: var(--color-fg-muted); white-space: nowrap; }}
+  .cmp.good {{ color: var(--color-ok); font-weight: 600; }}
+  .cmp.bad {{ color: var(--color-bad); font-weight: 600; }}
+  .cmp.sin {{ font-style: italic; }}
+  .archivo-banner {{ background: color-mix(in srgb, var(--color-warn) 14%, transparent); border: 1px solid var(--color-warn); color: var(--color-fg); border-radius: 10px; padding: 10px 14px; font-size: 0.9em; margin: 0 0 16px; }}
+  .mes-sel-wrap {{ display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 0.85em; color: var(--color-fg-muted); }}
+  .mes-sel-wrap[hidden] {{ display: none; }}
+  .mes-sel-wrap select {{ font: inherit; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 8px; padding: 6px 10px; }}
+  .vistas {{ display: flex; gap: 24px; border-bottom: 1px solid var(--color-border-line); margin: 0 0 28px; }}
+  .vistas button {{ font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 2px; cursor: pointer; color: var(--color-fg-muted); font-size: 0.8em; letter-spacing: 1.5px; text-transform: uppercase; }}
+  .vistas button[aria-selected="true"] {{ color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: 600; }}
+  [data-vista][hidden] {{ display: none; }}
+
   footer {{ margin-top: 40px; color: var(--color-fg-muted); font-size: 0.78em; }}
   @media (max-width: 640px) {{
     .hbar-row {{ grid-template-columns: 8em 1fr 5.5em; }}
@@ -1472,6 +1709,7 @@ TEMPLATE = r"""<!doctype html>
 </head>
 <body>
 <div class="wrap">
+  {archivo_banner_html}
   <header>
     <p class="eyebrow">BRUM — Pauta · Pulso (snapshot diario)</p>
     <h1>Pulso de Pauta</h1>
@@ -1483,14 +1721,23 @@ TEMPLATE = r"""<!doctype html>
     </p>
     <p class="note">Datos actualizados: <b>{updated_at}</b></p>
     {google_warning_html}
+    {selector_mes_html}
   </header>
 
+  <div class="vistas" role="tablist">
+    <button type="button" role="tab" data-ir="mes" aria-selected="true">El mes</button>
+    <button type="button" role="tab" data-ir="evolucion" aria-selected="false">Evolución</button>
+  </div>
+
+  <div data-vista="mes">
   {entrega_html}
 
   <section id="senales">
     <h2>Cómo viene la cuenta</h2>
     <div class="signals">{signals_html}</div>
   </section>
+
+  {comparativo_html}
 
   <section class="kpis" id="resumen">
     <div class="kpi-card">
@@ -1609,11 +1856,6 @@ TEMPLATE = r"""<!doctype html>
     </div>
   </section>
 
-  <section id="historico">
-    <h2>Histórico de los últimos 6 meses</h2>
-    <p class="section-note">Total de pauta por mes cerrado, según la pestaña Resumen del Excel de Lu. Montos en pesos de cada mes, sin ajustar por inflación. Costo por lead y costo por venta recalculados como inversión ÷ leads e inversión ÷ ventas.</p>
-    {historico_html}
-  </section>
 
   <section id="dealers">
     <h2>CPL por concesionario vs. promedio de cuenta</h2>
@@ -1636,6 +1878,36 @@ TEMPLATE = r"""<!doctype html>
     </div>
   </section>
 
+  </div>
+
+  <div data-vista="evolucion" hidden>
+  <section id="evolucion">
+    <h2>Evolución mes a mes</h2>
+    <p class="section-note">Total de pauta de cada mes cerrado, según la pestaña Resumen del Excel de Lu (fila "Total Paid"). La flecha compara contra el mes anterior: verde = mejor, rojo = peor; la inversión va sin color. Montos en pesos de cada mes, sin ajustar por inflación. Costo por lead, costo por venta y conversión se recalculan como inversión ÷ leads, inversión ÷ ventas y ventas ÷ leads.</p>
+    {evolucion_html}
+  </section>
+
+  <section id="historico">
+    <h2>Últimos 6 meses en gráficos</h2>
+    {historico_html}
+  </section>
+  </div>
+
+  <script>
+  (function () {{
+    var botones = document.querySelectorAll('.vistas button');
+    function ir(v) {{
+      botones.forEach(function (b) {{ b.setAttribute('aria-selected', b.dataset.ir === v ? 'true' : 'false'); }});
+      document.querySelectorAll('[data-vista]').forEach(function (d) {{ d.hidden = d.dataset.vista !== v; }});
+    }}
+    botones.forEach(function (b) {{ b.addEventListener('click', function () {{
+      ir(b.dataset.ir);
+      try {{ history.replaceState(null, '', b.dataset.ir === 'mes' ? location.pathname : '#evolucion'); }} catch (e) {{}}
+    }}); }});
+    if (location.hash === '#evolucion') ir('evolucion');
+  }})();
+  </script>
+
   <details class="methodology">
     <summary>Cómo se construye este pulso</summary>
     <ul>
@@ -1643,6 +1915,8 @@ TEMPLATE = r"""<!doctype html>
       <li>¿Dónde rinde más un peso extra? Google: "Margen para escalar" = pierde 10% o más de impresiones por presupuesto y su costo por conversión es igual o menor al promedio de la cuenta; "Limitada, pero cara" = pierde 10% o más por presupuesto pero cuesta más que el promedio; "Estable" = pierde menos de 10%. Dato de impresiones perdidas: planilla puente de Looker Studio. Meta (conjuntos activos de Formulario Por Marca; los leads son los del sheet de Lu en Meta Formulario, sumando los concesionarios de cada marca según la pestaña "Inversion Oportunidades"; si una marca no se puede relacionar, se usan los leads de Meta y se marca "(Meta)"): "Saturándose" = frecuencia del mes de 3 o más; "Costo alto" = costo por lead mayor a 1,3x el promedio de la campaña; "Vigilar frecuencia" = frecuencia entre 2,5 y 3; "Margen para escalar" = costo por lead igual o menor al promedio y frecuencia menor a 2,5; "Estable" = el resto.</li>
       <li>Alertas de entrega: se compara el gasto de cada uno de los dos últimos días contra el presupuesto diario de la plataforma (presupuesto del mes ÷ días del mes). Si los dos días están en 5% o menos: "sin entrega"; si están en 50% o menos: "consumo bajo". Meta usa el gasto diario por campaña (sin las campañas de BYD terminal); Google usa la diferencia entre los acumulados de reportes de Looker Studio de días consecutivos.</li>
       <li>Costo por venta por canal e histórico: salen de la pestaña Resumen del Excel de Lu (último mes cerrado y los 6 meses cerrados anteriores). El costo por venta se recalcula siempre como inversión ÷ ventas, sin usar la columna del Excel, para que todos los meses se calculen igual.</li>
+      <li>Contra el mismo período del mes anterior: del día 1 a hoy contra del día 1 al mismo día del mes anterior (si el mes anterior es más corto, hasta su último día). Meta se consulta a la API para los dos períodos, sin las campañas de BYD terminal. Google Ads y los leads del Excel de Lu se comparan contra el valor que el tablero guardó ese día del mes anterior; si ese día no se guardó nada, la fila dice "sin dato". Mientras el Excel de Lu siga en el mes anterior (cierre), esta comparación no se muestra.</li>
+      <li>Selector de mes: el último día de cada mes se guarda una foto fija del tablero, que ya no cambia. La foto se toma de la última actualización del mes, no de los días de cierre siguientes, para no mezclar el Google Ads del mes nuevo. La foto de noviembre 2026 es la del 30/11 (todavía con el formato anterior, sin pestañas).</li>
       <li>Meta Ads y Google Ads: gasto y resultados reales desde el día 1 del mes en curso hasta hoy. Esta página se regenera una vez por día (no en vivo, a diferencia de la versión que vive en Claude).</li>
       <li>Excel de Lu: fila TOTAL y detalle por concesionario de la hoja "INV x CONCE Proyección". Si Lu arma una pestaña nueva para el próximo mes con otro nombre, hay que avisarle a Claude para actualizar el rango.</li>
       <li>Campaña 1 (Prioritarios), Campaña 2 (Genérica BYD + no prioritarios) y Campaña 3 (Escala Seal 5, sumada el 25/11) son un trabajo aparte que se le hace directamente a la terminal BYD, no a los concesionarios Brum. Se excluyen por completo de este tablero — de la tabla de Meta Ads, de la inversión total y de cualquier cruce — porque nunca van a aparecer en el Excel de Lu (corregido 20/11 por aclaración directa de Agos).</li>

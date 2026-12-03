@@ -115,6 +115,19 @@
   h3.sub { font-size: 0.85em; font-weight: 600; margin: 18px 0 8px; color: var(--color-fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
   .badge.nodata, .badge.nometa { background: transparent; color: var(--color-fg-muted); border: 1px dashed var(--color-fg-muted); }
 
+  .cmp { font-size: 0.85em; color: var(--color-fg-muted); white-space: nowrap; }
+  .cmp.good { color: var(--color-ok); font-weight: 600; }
+  .cmp.bad { color: var(--color-bad); font-weight: 600; }
+  .cmp.sin { font-style: italic; }
+  .archivo-banner { background: color-mix(in srgb, var(--color-warn) 14%, transparent); border: 1px solid var(--color-warn); color: var(--color-fg); border-radius: 10px; padding: 10px 14px; font-size: 0.9em; margin: 0 0 16px; }
+  .mes-sel-wrap { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 0.85em; color: var(--color-fg-muted); }
+  .mes-sel-wrap[hidden] { display: none; }
+  .mes-sel-wrap select { font: inherit; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 8px; padding: 6px 10px; }
+  .vistas { display: flex; gap: 24px; border-bottom: 1px solid var(--color-border-line); margin: 0 0 28px; }
+  .vistas button { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 2px; cursor: pointer; color: var(--color-fg-muted); font-size: 0.8em; letter-spacing: 1.5px; text-transform: uppercase; }
+  .vistas button[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: 600; }
+  [data-vista][hidden] { display: none; }
+
   footer { margin-top: 40px; color: var(--color-fg-muted); font-size: 0.78em; }
   @media (max-width: 640px) {
     .hbar-row { grid-template-columns: 8em 1fr 5.5em; }
@@ -124,6 +137,7 @@
 </head>
 <body>
 <div class="wrap">
+  
   <header>
     <p class="eyebrow">BRUM — Pauta · Pulso (snapshot diario)</p>
     <h1>Pulso de Pauta</h1>
@@ -133,16 +147,54 @@
       Esta página se regenera automáticamente una vez por día con datos de Meta Ads, Google Ads y el Excel de Lu.
       El diagnóstico narrativo, las recomendaciones y el seguimiento de pedidos siguen exclusivamente en el PDF semanal.
     </p>
-    <p class="note">Datos actualizados: <b>03/12/2026 09:05</b></p>
+    <p class="note">Datos actualizados: <b>03/12/2026 12:59</b></p>
     <p class="note warn-note">⚠️ Google Ads: mostrando el último dato disponible del 3/12/2026. En cuanto se pueda volver a consultar, se actualiza solo.</p>
+    <div class="mes-sel-wrap" id="mes-sel-wrap" hidden>
+      <label for="mes-sel">Ver mes:</label>
+      <select id="mes-sel"></select>
+    </div>
+    <script>
+    (function () {
+      var NOMBRES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+      var enArchivo = location.pathname.indexOf('/archivo/') !== -1;
+      var base = enArchivo ? '' : 'archivo/';
+      var actual = enArchivo ? '../pauta.html' : 'pauta.html';
+      var m = location.pathname.match(/pauta-(\d{4}-\d{2})\.html/);
+      var aqui = m ? m[1] : 'actual';
+      function nombre(ym) { var p = ym.split('-'); return NOMBRES[parseInt(p[1], 10) - 1] + ' ' + p[0]; }
+      fetch(base + 'meses.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        var sel = document.getElementById('mes-sel');
+        var o = document.createElement('option');
+        o.value = actual; o.textContent = (d.en_curso ? nombre(d.en_curso) + ' · ' : '') + 'último dato';
+        if (aqui === 'actual') o.selected = true;
+        sel.appendChild(o);
+        (d.cerrados || []).slice().sort().reverse().forEach(function (ym) {
+          var op = document.createElement('option');
+          op.value = base + 'pauta-' + ym + '.html'; op.textContent = nombre(ym) + ' · cierre';
+          if (aqui === ym) op.selected = true;
+          sel.appendChild(op);
+        });
+        if (sel.options.length > 1) document.getElementById('mes-sel-wrap').hidden = false;
+        sel.addEventListener('change', function () { location.href = sel.value; });
+      }).catch(function () {});
+    })();
+    </script>
   </header>
 
+  <div class="vistas" role="tablist">
+    <button type="button" role="tab" data-ir="mes" aria-selected="true">El mes</button>
+    <button type="button" role="tab" data-ir="evolucion" aria-selected="false">Evolución</button>
+  </div>
+
+  <div data-vista="mes">
   <section id="entrega"><div class="entrega-lineas"><span class="badge ok">Entrega normal</span> <b>Consumo diario (últimos dos días):</b><br>Meta: 01/12 $314.918 · 02/12 $309.728 (sin presupuesto diario para comparar)</div></section>
 
   <section id="senales">
     <h2>Cómo viene la cuenta</h2>
     <div class="signals"><div class="sig-card warn"><div class="sig-head"><span class="sig-title">¿El lead pago está caro o barato?</span><span class="badge warn">Atención</span></div><div class="sig-value">$9.441 <span class="sig-unit">costo por lead de la pauta</span></div><div class="sig-detail">+14% vs. octubre ($8.313)</div><span class="sig-delta">Hace una semana: —</span><div class="sig-context">1.124 leads pagos · inversión $10,6M</div></div><div class="sig-card warn"><div class="sig-head"><span class="sig-title">¿Vamos bien de ritmo de gasto?</span><span class="badge warn">Atención</span></div><div class="sig-value">$9,4M <span class="sig-unit">gasto proyectado a fin de mes</span></div><div class="sig-detail">86% del presupuesto ($10,9M)</div><span class="sig-delta">Hace una semana: —</span><div class="sig-context">Gasto real Meta + Google al día 30 de 30, proyectado a fin de mes</div></div><div class="sig-card warn"><div class="sig-head"><span class="sig-title">Presupuesto extra para cumplir el objetivo · estimado</span><span class="badge warn">Atención</span></div><div class="sig-value">$1,3M <span class="sig-unit">más en el mes</span></div><div class="sig-detail">Faltan 134 leads (proyectado 1.301 vs. objetivo 1.435) × $9.441 por lead</div><span class="sig-delta">Hace una semana: —</span><div class="sig-context">Estimado: supone que los leads extra cuestan lo mismo que los actuales. Al subir la inversión el costo por lead suele subir, así que es un piso.</div></div><div class="sig-card warn"><div class="sig-head"><span class="sig-title">¿A qué ritmo entran los leads?</span><span class="badge warn">Atención</span></div><div class="sig-value">42 <span class="sig-unit">leads por día</span></div><div class="sig-detail">Último día del mes</div><span class="sig-delta">Hace una semana: —</span><div class="sig-context">1.301 leads reales en 31 días (Excel de Lu)</div></div></div>
   </section>
+
+  
 
   <section class="kpis" id="resumen">
     <div class="kpi-card">
@@ -261,11 +313,6 @@
     </div>
   </section>
 
-  <section id="historico">
-    <h2>Histórico de los últimos 6 meses</h2>
-    <p class="section-note">Total de pauta por mes cerrado, según la pestaña Resumen del Excel de Lu. Montos en pesos de cada mes, sin ajustar por inflación. Costo por lead y costo por venta recalculados como inversión ÷ leads e inversión ÷ ventas.</p>
-    <div class="minis"><div class="chart-box mini"><div class="mini-title">Inversión en pauta</div><div class="vchart"><div class="vcol"><span class="vval">$13,9M</span><div class="vbar-track"><div class="vbar" style="height:96%"></div></div><span class="vlab">May</span></div><div class="vcol"><span class="vval">$14,3M</span><div class="vbar-track"><div class="vbar" style="height:99%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$14,4M</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$12,1M</span><div class="vbar-track"><div class="vbar" style="height:84%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$11,7M</span><div class="vbar-track"><div class="vbar" style="height:81%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$12,2M</span><div class="vbar-track"><div class="vbar" style="height:85%"></div></div><span class="vlab">Oct</span></div></div></div><div class="chart-box mini"><div class="mini-title">Costo por lead de la pauta</div><div class="vchart"><div class="vcol"><span class="vval">$6,6k</span><div class="vbar-track"><div class="vbar" style="height:79%"></div></div><span class="vlab">May</span></div><div class="vcol"><span class="vval">$7,3k</span><div class="vbar-track"><div class="vbar" style="height:87%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$7,9k</span><div class="vbar-track"><div class="vbar" style="height:95%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$7,3k</span><div class="vbar-track"><div class="vbar" style="height:87%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$8,4k</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$8,3k</span><div class="vbar-track"><div class="vbar" style="height:99%"></div></div><span class="vlab">Oct</span></div></div></div><div class="chart-box mini"><div class="mini-title">Costo por venta de la pauta</div><div class="vchart"><div class="vcol"><span class="vval">$605k</span><div class="vbar-track"><div class="vbar" style="height:80%"></div></div><span class="vlab">May</span></div><div class="vcol"><span class="vval">$493k</span><div class="vbar-track"><div class="vbar" style="height:65%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$760k</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$714k</span><div class="vbar-track"><div class="vbar" style="height:94%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$355k</span><div class="vbar-track"><div class="vbar" style="height:47%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$306k</span><div class="vbar-track"><div class="vbar" style="height:40%"></div></div><span class="vlab">Oct</span></div></div></div></div>
-  </section>
 
   <section id="dealers">
     <h2>CPL por concesionario vs. promedio de cuenta</h2>
@@ -288,6 +335,36 @@
     </div>
   </section>
 
+  </div>
+
+  <div data-vista="evolucion" hidden>
+  <section id="evolucion">
+    <h2>Evolución mes a mes</h2>
+    <p class="section-note">Total de pauta de cada mes cerrado, según la pestaña Resumen del Excel de Lu (fila "Total Paid"). La flecha compara contra el mes anterior: verde = mejor, rojo = peor; la inversión va sin color. Montos en pesos de cada mes, sin ajustar por inflación. Costo por lead, costo por venta y conversión se recalculan como inversión ÷ leads, inversión ÷ ventas y ventas ÷ leads.</p>
+    <div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Mes</th><th class="num">Inversión pauta</th><th class="num">Leads pauta</th><th class="num">Costo por lead</th><th class="num">Ventas pauta</th><th class="num">Costo por venta</th><th class="num">Conversión a venta</th></tr></thead><tbody><tr><td>Marzo</td><td class="num">$14.426.805</td><td class="num">2.665</td><td class="num">$5.413</td><td class="num">25</td><td class="num">$577.072</td><td class="num">0,94%</td></tr><tr><td>Abril</td><td class="num">$11.191.118 <span class="cmp ">▼22%</span></td><td class="num">2.020 <span class="cmp bad">▼24%</span></td><td class="num">$5.540 <span class="cmp bad">▲2%</span></td><td class="num">23 <span class="cmp bad">▼8%</span></td><td class="num">$486.570 <span class="cmp good">▼16%</span></td><td class="num">1,14% <span class="cmp good">▲21%</span></td></tr><tr><td>Mayo</td><td class="num">$13.921.264 <span class="cmp ">▲24%</span></td><td class="num">2.102 <span class="cmp good">▲4%</span></td><td class="num">$6.623 <span class="cmp bad">▲20%</span></td><td class="num">23 <span class="cmp">=</span></td><td class="num">$605.272 <span class="cmp bad">▲24%</span></td><td class="num">1,09% <span class="cmp bad">▼4%</span></td></tr><tr><td>Junio</td><td class="num">$14.290.578 <span class="cmp ">▲3%</span></td><td class="num">1.960 <span class="cmp bad">▼7%</span></td><td class="num">$7.291 <span class="cmp bad">▲10%</span></td><td class="num">29 <span class="cmp good">▲26%</span></td><td class="num">$492.779 <span class="cmp good">▼19%</span></td><td class="num">1,48% <span class="cmp good">▲35%</span></td></tr><tr><td>Julio</td><td class="num">$14.437.173 <span class="cmp ">▲1%</span></td><td class="num">1.824 <span class="cmp bad">▼7%</span></td><td class="num">$7.915 <span class="cmp bad">▲9%</span></td><td class="num">19 <span class="cmp bad">▼34%</span></td><td class="num">$759.851 <span class="cmp bad">▲54%</span></td><td class="num">1,04% <span class="cmp bad">▼30%</span></td></tr><tr><td>Agosto</td><td class="num">$12.133.830 <span class="cmp ">▼16%</span></td><td class="num">1.666 <span class="cmp bad">▼9%</span></td><td class="num">$7.283 <span class="cmp good">▼8%</span></td><td class="num">17 <span class="cmp bad">▼11%</span></td><td class="num">$713.755 <span class="cmp good">▼6%</span></td><td class="num">1,02% <span class="cmp bad">▼2%</span></td></tr><tr><td>Septiembre</td><td class="num">$11.726.486 <span class="cmp ">▼3%</span></td><td class="num">1.402 <span class="cmp bad">▼16%</span></td><td class="num">$8.364 <span class="cmp bad">▲15%</span></td><td class="num">33 <span class="cmp good">▲94%</span></td><td class="num">$355.348 <span class="cmp good">▼50%</span></td><td class="num">2,35% <span class="cmp good">▲131%</span></td></tr><tr><td>Octubre</td><td class="num">$12.228.956 <span class="cmp ">▲4%</span></td><td class="num">1.471 <span class="cmp good">▲5%</span></td><td class="num">$8.313 <span class="cmp good">▼1%</span></td><td class="num">40 <span class="cmp good">▲21%</span></td><td class="num">$305.724 <span class="cmp good">▼14%</span></td><td class="num">2,72% <span class="cmp good">▲16%</span></td></tr><tr><td>Noviembre</td><td class="num">$10.611.243 <span class="cmp ">▼13%</span></td><td class="num">1.124 <span class="cmp bad">▼24%</span></td><td class="num">$9.441 <span class="cmp bad">▲14%</span></td><td class="num">18 <span class="cmp bad">▼55%</span></td><td class="num">$589.514 <span class="cmp bad">▲93%</span></td><td class="num">1,60% <span class="cmp bad">▼41%</span></td></tr></tbody></table></div><h3 class="sub">Costo por lead por canal</h3><div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Canal</th><th class="num">Jun</th><th class="num">Jul</th><th class="num">Ago</th><th class="num">Sep</th><th class="num">Oct</th><th class="num">Nov</th></tr></thead><tbody><tr><td>Google Ads</td><td class="num">$16.084 <span class="cmp bad">▲20%</span></td><td class="num">$9.727 <span class="cmp good">▼40%</span></td><td class="num">$15.961 <span class="cmp bad">▲64%</span></td><td class="num">$23.788 <span class="cmp bad">▲49%</span></td><td class="num">$39.640 <span class="cmp bad">▲67%</span></td><td class="num">$19.289 <span class="cmp good">▼51%</span></td></tr><tr><td>Meta Formulario</td><td class="num">$6.658 <span class="cmp bad">▲49%</span></td><td class="num">$7.545 <span class="cmp bad">▲13%</span></td><td class="num">$6.600 <span class="cmp good">▼13%</span></td><td class="num">$7.595 <span class="cmp bad">▲15%</span></td><td class="num">$7.138 <span class="cmp good">▼6%</span></td><td class="num">$8.707 <span class="cmp bad">▲22%</span></td></tr><tr><td>Meta Oportunidades</td><td class="num">$11.646 <span class="cmp good">▼37%</span></td><td class="num">$17.672 <span class="cmp bad">▲52%</span></td><td class="num">$4.771 <span class="cmp good">▼73%</span></td><td class="num">$7.265 <span class="cmp bad">▲52%</span></td><td class="num">$5.614 <span class="cmp good">▼23%</span></td><td class="num">$2.408 <span class="cmp good">▼57%</span></td></tr><tr><td>WhatsApp filtrado</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">$10.906</td><td class="num">$14.690 <span class="cmp bad">▲35%</span></td><td class="num">$9.425 <span class="cmp good">▼36%</span></td></tr></tbody></table></div>
+  </section>
+
+  <section id="historico">
+    <h2>Últimos 6 meses en gráficos</h2>
+    <div class="minis"><div class="chart-box mini"><div class="mini-title">Inversión en pauta</div><div class="vchart"><div class="vcol"><span class="vval">$13,9M</span><div class="vbar-track"><div class="vbar" style="height:96%"></div></div><span class="vlab">May</span></div><div class="vcol"><span class="vval">$14,3M</span><div class="vbar-track"><div class="vbar" style="height:99%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$14,4M</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$12,1M</span><div class="vbar-track"><div class="vbar" style="height:84%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$11,7M</span><div class="vbar-track"><div class="vbar" style="height:81%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$12,2M</span><div class="vbar-track"><div class="vbar" style="height:85%"></div></div><span class="vlab">Oct</span></div></div></div><div class="chart-box mini"><div class="mini-title">Costo por lead de la pauta</div><div class="vchart"><div class="vcol"><span class="vval">$6,6k</span><div class="vbar-track"><div class="vbar" style="height:79%"></div></div><span class="vlab">May</span></div><div class="vcol"><span class="vval">$7,3k</span><div class="vbar-track"><div class="vbar" style="height:87%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$7,9k</span><div class="vbar-track"><div class="vbar" style="height:95%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$7,3k</span><div class="vbar-track"><div class="vbar" style="height:87%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$8,4k</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$8,3k</span><div class="vbar-track"><div class="vbar" style="height:99%"></div></div><span class="vlab">Oct</span></div></div></div><div class="chart-box mini"><div class="mini-title">Costo por venta de la pauta</div><div class="vchart"><div class="vcol"><span class="vval">$605k</span><div class="vbar-track"><div class="vbar" style="height:80%"></div></div><span class="vlab">May</span></div><div class="vcol"><span class="vval">$493k</span><div class="vbar-track"><div class="vbar" style="height:65%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$760k</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$714k</span><div class="vbar-track"><div class="vbar" style="height:94%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$355k</span><div class="vbar-track"><div class="vbar" style="height:47%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$306k</span><div class="vbar-track"><div class="vbar" style="height:40%"></div></div><span class="vlab">Oct</span></div></div></div></div>
+  </section>
+  </div>
+
+  <script>
+  (function () {
+    var botones = document.querySelectorAll('.vistas button');
+    function ir(v) {
+      botones.forEach(function (b) { b.setAttribute('aria-selected', b.dataset.ir === v ? 'true' : 'false'); });
+      document.querySelectorAll('[data-vista]').forEach(function (d) { d.hidden = d.dataset.vista !== v; });
+    }
+    botones.forEach(function (b) { b.addEventListener('click', function () {
+      ir(b.dataset.ir);
+      try { history.replaceState(null, '', b.dataset.ir === 'mes' ? location.pathname : '#evolucion'); } catch (e) {}
+    }); });
+    if (location.hash === '#evolucion') ir('evolucion');
+  })();
+  </script>
+
   <details class="methodology">
     <summary>Cómo se construye este pulso</summary>
     <ul>
@@ -295,6 +372,8 @@
       <li>¿Dónde rinde más un peso extra? Google: "Margen para escalar" = pierde 10% o más de impresiones por presupuesto y su costo por conversión es igual o menor al promedio de la cuenta; "Limitada, pero cara" = pierde 10% o más por presupuesto pero cuesta más que el promedio; "Estable" = pierde menos de 10%. Dato de impresiones perdidas: planilla puente de Looker Studio. Meta (conjuntos activos de Formulario Por Marca; los leads son los del sheet de Lu en Meta Formulario, sumando los concesionarios de cada marca según la pestaña "Inversion Oportunidades"; si una marca no se puede relacionar, se usan los leads de Meta y se marca "(Meta)"): "Saturándose" = frecuencia del mes de 3 o más; "Costo alto" = costo por lead mayor a 1,3x el promedio de la campaña; "Vigilar frecuencia" = frecuencia entre 2,5 y 3; "Margen para escalar" = costo por lead igual o menor al promedio y frecuencia menor a 2,5; "Estable" = el resto.</li>
       <li>Alertas de entrega: se compara el gasto de cada uno de los dos últimos días contra el presupuesto diario de la plataforma (presupuesto del mes ÷ días del mes). Si los dos días están en 5% o menos: "sin entrega"; si están en 50% o menos: "consumo bajo". Meta usa el gasto diario por campaña (sin las campañas de BYD terminal); Google usa la diferencia entre los acumulados de reportes de Looker Studio de días consecutivos.</li>
       <li>Costo por venta por canal e histórico: salen de la pestaña Resumen del Excel de Lu (último mes cerrado y los 6 meses cerrados anteriores). El costo por venta se recalcula siempre como inversión ÷ ventas, sin usar la columna del Excel, para que todos los meses se calculen igual.</li>
+      <li>Contra el mismo período del mes anterior: del día 1 a hoy contra del día 1 al mismo día del mes anterior (si el mes anterior es más corto, hasta su último día). Meta se consulta a la API para los dos períodos, sin las campañas de BYD terminal. Google Ads y los leads del Excel de Lu se comparan contra el valor que el tablero guardó ese día del mes anterior; si ese día no se guardó nada, la fila dice "sin dato". Mientras el Excel de Lu siga en el mes anterior (cierre), esta comparación no se muestra.</li>
+      <li>Selector de mes: el último día de cada mes se guarda una foto fija del tablero, que ya no cambia. La foto se toma de la última actualización del mes, no de los días de cierre siguientes, para no mezclar el Google Ads del mes nuevo. La foto de noviembre 2026 es la del 30/11 (todavía con el formato anterior, sin pestañas).</li>
       <li>Meta Ads y Google Ads: gasto y resultados reales desde el día 1 del mes en curso hasta hoy. Esta página se regenera una vez por día (no en vivo, a diferencia de la versión que vive en Claude).</li>
       <li>Excel de Lu: fila TOTAL y detalle por concesionario de la hoja "INV x CONCE Proyección". Si Lu arma una pestaña nueva para el próximo mes con otro nombre, hay que avisarle a Claude para actualizar el rango.</li>
       <li>Campaña 1 (Prioritarios), Campaña 2 (Genérica BYD + no prioritarios) y Campaña 3 (Escala Seal 5, sumada el 25/11) son un trabajo aparte que se le hace directamente a la terminal BYD, no a los concesionarios Brum. Se excluyen por completo de este tablero — de la tabla de Meta Ads, de la inversión total y de cualquier cruce — porque nunca van a aparecer en el Excel de Lu (corregido 20/11 por aclaración directa de Agos).</li>
