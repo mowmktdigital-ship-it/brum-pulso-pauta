@@ -72,15 +72,34 @@ def build_meta_rows(raw):
 
 def build_google_rows(raw):
     rows = []
+    # 04/12: la planilla de Tomás trae el % de impresiones perdidas como fracción (0.27 = 27%)
+    # y la tarea lo marca con "lost_budget_fraction": true. Looker y la planilla puente ya vienen en %.
+    factor = 100.0 if raw.get('lost_budget_fraction') else 1.0
     for c in raw.get('by_campaign', []):
         conv = float(c.get('conversions') or 0)
         spend = float(c.get('spend') or 0)
+        perd = c.get('lost_budget_pct')
         rows.append({
-            'campana': c['name'], 'gasto': spend, 'conversiones': conv,
-            'perdido_presupuesto': c.get('lost_budget_pct'),
+            'campana': c['name'], 'gasto': spend, 'conversiones': conv, 'estado': c.get('status'),
+            'perdido_presupuesto': (float(perd) * factor) if perd is not None else None,
             'cpa': (spend / conv) if conv > 0 else None,
         })
     return rows
+
+
+def google_visibles(rows, mes_cerrado=False):
+    """04/12 (Agos): en las tablas solo van las campañas de Google con gasto en el mes y activas
+    (ENABLED). En el cierre de mes alcanza con que hayan gastado. Los totales siguen sumando todas."""
+    return [r for r in rows if r['gasto'] > 0 and (mes_cerrado or not r.get('estado') or r['estado'] == 'ENABLED')]
+
+
+def nota_ocultas(rows, visibles, colspan):
+    ocultas = [r for r in rows if r['gasto'] > 0 and r not in visibles]
+    if not ocultas:
+        return ''
+    return ('<tr><td colspan="{c}" class="wrap note">{n} campaña(s) pausada(s) que gastaron en el mes no se listan '
+            '({g}); sí suman en los totales.</td></tr>').format(
+        c=colspan, n=len(ocultas), g=money(sum(r['gasto'] for r in ocultas)))
 
 
 def build_excel_rows(values):
@@ -549,14 +568,14 @@ def escala_badge(label):
     return '<span class="badge {c}">{l}</span>'.format(c=ESCALA_BADGE.get(label, 'nometa'), l=esc(label))
 
 
-def render_escala_google(google_rows, google_unavailable):
+def render_escala_google(google_rows, google_unavailable, mes_cerrado=False):
     if google_unavailable or not google_rows:
         return '<tr><td colspan="5">Google Ads no disponible en este snapshot.</td></tr>'
     tot_g = sum(r['gasto'] for r in google_rows)
     tot_c = sum(r['conversiones'] for r in google_rows)
     prom = (tot_g / tot_c) if tot_c else None
     tr = ''
-    for r in sorted(google_rows, key=lambda r: (r['cpa'] is None, r['cpa'] or 0)):
+    for r in sorted(google_visibles(google_rows, mes_cerrado), key=lambda r: (r['cpa'] is None, r['cpa'] or 0)):
         perd = r.get('perdido_presupuesto')
         if r['cpa'] is None:
             label = 'Sin conversiones'
@@ -758,8 +777,12 @@ def render_creatividades(meta_ads_raw):
     return tr
 
 
-def render_trafico_web(meta_ads_raw, google_raw):
+def render_trafico_web(meta_ads_raw, google_raw, mes_cerrado=False):
     ads = _ad_rows(meta_ads_raw)
+    # 04/12 (Agos): solo campañas activas con gasto. En Meta, activa = algún anuncio activo.
+    if not mes_cerrado:
+        activas = {a['campana'] for a in ads if a['estado'] == 'ACTIVE'}
+        ads = [a for a in ads if a['campana'] in activas]
     tr = ''
     por_camp = {}
     for a in ads:
@@ -780,8 +803,9 @@ def render_trafico_web(meta_ads_raw, google_raw):
             cpv=(money(d['gasto'] / d['landing']) if d['landing'] else '—') if d['web']
             else '<span class="ref">— (el objetivo es dentro de Meta)</span>')
     if not google_raw.get('unavailable'):
+        vis = {r['campana'] for r in google_visibles(build_google_rows(google_raw), mes_cerrado)}
         for c in sorted(google_raw.get('by_campaign', []), key=lambda c: -(c.get('clicks') or 0)):
-            if c.get('clicks') is None:
+            if c.get('clicks') is None or c['name'] not in vis:
                 continue
             tr += ('<tr><td>Google</td><td>{n}</td><td class="num">{cl}</td><td class="num ref">—</td>'
                    '<td class="num">{cpc}</td></tr>').format(
@@ -1340,10 +1364,10 @@ def main():
     signals = calc_signals(excel_rows, summary, google_raw, resumen_values, presupuesto, now, ritmo_dias)
     blocks = resumen_blocks(resumen_values)
     cpv_rows, cpv_mes = render_costo_por_venta(blocks, now)
-    escala_google = render_escala_google(google_rows, google_unavailable)
+    escala_google = render_escala_google(google_rows, google_unavailable, mes_cerrado)
     meta_ads_raw = load_optional('meta_ads.json', [])
     creatividades_rows = render_creatividades(meta_ads_raw)
-    trafico_rows = render_trafico_web(meta_ads_raw, google_raw)
+    trafico_rows = render_trafico_web(meta_ads_raw, google_raw, mes_cerrado)
     escala_meta = render_escala_meta(load_optional('meta_adsets.json', []),
                                      leads_sheet_por_marca(excel_values, load_optional('marcas_values.json', [])))
     historico_html = render_historico(blocks, now)
@@ -1429,7 +1453,8 @@ def main():
         meta_tr = '<tr><td colspan="7">—</td></tr>'
 
     google_tr = ''
-    for r in sorted(google_rows, key=lambda r: -r['gasto']):
+    google_vis = google_visibles(google_rows, mes_cerrado)
+    for r in sorted(google_vis, key=lambda r: -r['gasto']):
         google_tr += (
             '<tr><td>{campana}</td><td class="num">{gasto}</td><td class="num">{conv}</td><td class="num">{cpa}</td></tr>'
         ).format(
@@ -1437,7 +1462,8 @@ def main():
             conv=f"{r['conversiones']:.2f}".replace('.', ','),
             cpa=money(r['cpa']) if r['cpa'] is not None else '—',
         )
-    if not google_rows:
+    google_tr += nota_ocultas(google_rows, google_vis, 4)
+    if not google_vis:
         google_tr = '<tr><td colspan="4">—</td></tr>'
 
     gap_tr = ''
@@ -1835,7 +1861,7 @@ TEMPLATE = r"""<!doctype html>
 
   <section id="google">
     <h2>Google Ads por campaña</h2>
-    <p class="section-note">Campañas Search activas de la cuenta, mes en curso.</p>
+    <p class="section-note">Campañas activas con gasto en el mes. Las pausadas o sin gasto no se listan, pero lo que hayan gastado sí suma en los totales.</p>
     <div class="dash-table-wrap">
       <table class="pulso-table">
         <thead><tr><th>Campaña</th><th class="num">Gasto</th><th class="num">Conversiones</th><th class="num">CPA</th></tr></thead>
