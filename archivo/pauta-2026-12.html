@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulso de Pauta BRUM</title>
+<style>
+  :root {
+    --color-fg: #1a1a18; --color-fg-muted: #6b6b63; --color-bg: #ffffff; --color-panel: #f7f7f3;
+    --color-border-line: #e6e4dd; --color-ok: #2f7a3c; --color-warn: #b5750f; --color-bad: #b93c3c;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --font-serif: Georgia, "Times New Roman", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --color-fg: #ece9e2; --color-fg-muted: #9c9a92; --color-bg: #15140f; --color-panel: #1d1c16;
+      --color-border-line: #332f23; --color-ok: #6fc37c; --color-warn: #e2a640; --color-bad: #e2726a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --color-fg: #ece9e2; --color-fg-muted: #9c9a92; --color-bg: #15140f; --color-panel: #1d1c16;
+    --color-border-line: #332f23; --color-ok: #6fc37c; --color-warn: #e2a640; --color-bad: #e2726a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-family: var(--font-sans); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1, h2 { font-family: var(--font-serif); font-weight: 400; }
+  .eyebrow { font-size: 0.75em; letter-spacing: 1.5px; text-transform: uppercase; color: var(--color-fg-muted); margin: 0 0 6px; }
+  h1 { font-size: 1.9em; margin: 0 0 10px; }
+  .lead { font-size: 1.15em; margin: 0 0 8px; }
+  .note { color: var(--color-fg-muted); font-size: 0.85em; margin: 4px 0; max-width: 60em; }
+  .note.warn-note { color: var(--color-warn); }
+  header { margin-bottom: 32px; }
+  section { margin-bottom: 36px; }
+  h2 { font-size: 1.3em; margin: 0 0 8px; }
+  .section-note { color: var(--color-fg-muted); font-size: 0.9em; margin: 0 0 14px; max-width: 60em; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(13em, 1fr)); gap: 14px; }
+  .kpi-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+  .kpi-card .kpi-label { font-size: 0.8em; color: var(--color-fg-muted); }
+  .kpi-card .kpi-value { font-family: var(--font-serif); font-size: 1.9em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .kpi-card .kpi-sub { font-size: 0.8em; color: var(--color-fg-muted); }
+  .kpi-card.bad .kpi-value { color: var(--color-bad); }
+
+  .dash-table-wrap { overflow-x: auto; }
+  table.pulso-table { width: 100%; border-collapse: collapse; font-size: 0.9em; font-variant-numeric: tabular-nums; }
+  table.pulso-table th, table.pulso-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  table.pulso-table th { color: var(--color-fg-muted); font-weight: 600; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; }
+  table.pulso-table td.num, table.pulso-table th.num { text-align: right; }
+  table.pulso-table td.wrap, table.pulso-table th.wrap { white-space: normal; max-width: 28em; }
+
+  .badge { display: inline-block; padding: 0.15em 0.6em; border-radius: 999px; font-size: 0.78em; font-weight: 600; }
+  .badge.ok { background: color-mix(in srgb, var(--color-ok) 18%, transparent); color: var(--color-ok); }
+  .badge.warn { background: color-mix(in srgb, var(--color-warn) 18%, transparent); color: var(--color-warn); }
+  .badge.bad { background: color-mix(in srgb, var(--color-bad) 18%, transparent); color: var(--color-bad); }
+
+  .hbar-row { display: grid; grid-template-columns: 16em 1fr 7em; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 0.85em; }
+  .hbar-label { color: var(--color-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hbar-value { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar-track { position: relative; height: 10px; border-radius: 999px; background: var(--color-border-line); overflow: visible; }
+  .bar-fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; }
+  .chart-box { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  .chart-box .avg-label { font-size: 0.75em; color: var(--color-fg-muted); margin-top: 6px; }
+
+  details.methodology { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 10px; padding: 16px; }
+  details.methodology summary { cursor: pointer; font-weight: 600; }
+  details.methodology ul { margin: 10px 0 0; padding-left: 1.2em; }
+  details.methodology li { margin-bottom: 6px; color: var(--color-fg-muted); font-size: 0.9em; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; font-size: 0.8em; color: var(--color-fg-muted); align-items: baseline; }
+  .legend .legend-item { display: inline-flex; align-items: baseline; gap: 6px; }
+
+  .goal-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .goal-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.9em; gap: 14px; flex-wrap: wrap; }
+  .goal-value { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .goal-bar-track { position: relative; height: 10px; border-radius: 999px; background: var(--color-border-line); overflow: visible; }
+  .goal-bar-fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; background: var(--color-ok); }
+  .goal-bar-proj { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--color-fg-muted); }
+  .goal-sub { font-size: 0.8em; color: var(--color-fg-muted); }
+  .alert-empty { color: var(--color-fg-muted); font-size: 0.9em; font-style: italic; }
+
+  .signals { display: grid; grid-template-columns: repeat(auto-fit, minmax(17em, 1fr)); gap: 14px; }
+  .sig-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-left-width: 4px; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .sig-card.ok { border-left-color: var(--color-ok); }
+  .sig-card.warn { border-left-color: var(--color-warn); }
+  .sig-card.bad { border-left-color: var(--color-bad); }
+  .sig-card.nodata, .sig-card.nometa { border-left-color: var(--color-border-line); border-left-style: dashed; }
+  .sig-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .sig-title { font-size: 0.85em; font-weight: 600; }
+  .sig-value { font-family: var(--font-serif); font-size: 2.2em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .sig-unit { font-family: var(--font-sans); font-size: 0.4em; color: var(--color-fg-muted); }
+  .sig-detail { font-size: 0.85em; }
+  .sig-delta { font-size: 0.8em; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+  .sig-delta.good { color: var(--color-ok); }
+  .sig-delta.bad { color: var(--color-bad); }
+  .sig-context { font-size: 0.78em; color: var(--color-fg-muted); border-top: 1px solid var(--color-border-line); padding-top: 6px; margin-top: 2px; }
+  table.pulso-table tr.group-row td { font-weight: 600; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.5px; color: var(--color-fg-muted); background: var(--color-panel); }
+  .minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(16em, 1fr)); gap: 14px; }
+  .chart-box.mini { margin-bottom: 0; }
+  .mini-title { font-size: 0.8em; color: var(--color-fg-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+  .vchart { display: flex; gap: 6px; align-items: flex-end; height: 120px; }
+  .vcol { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
+  .vbar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+  .vbar { width: 100%; background: var(--color-fg-muted); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .vcol:last-child .vbar { background: var(--color-fg); }
+  .vval { font-size: 0.68em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .vlab { font-size: 0.72em; color: var(--color-fg-muted); }
+  #entrega { margin-bottom: 24px; display: flex; flex-direction: column; gap: 8px; }
+  .entrega-alerta { border-radius: 10px; padding: 12px 16px; font-weight: 600; font-size: 0.95em; }
+  .entrega-alerta.bad { background: color-mix(in srgb, var(--color-bad) 15%, transparent); color: var(--color-bad); border: 1px solid var(--color-bad); }
+  .entrega-alerta.warn { background: color-mix(in srgb, var(--color-warn) 15%, transparent); color: var(--color-warn); border: 1px solid var(--color-warn); }
+  .entrega-lineas { font-size: 0.82em; color: var(--color-fg-muted); line-height: 1.6; }
+  table.pulso-table td.strong { font-weight: 600; }
+  table.pulso-table .ref { color: var(--color-fg-muted); font-size: 0.85em; }
+  h3.sub { font-size: 0.85em; font-weight: 600; margin: 18px 0 8px; color: var(--color-fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .badge.nodata, .badge.nometa { background: transparent; color: var(--color-fg-muted); border: 1px dashed var(--color-fg-muted); }
+
+  .cmp { font-size: 0.85em; color: var(--color-fg-muted); white-space: nowrap; }
+  .cmp.good { color: var(--color-ok); font-weight: 600; }
+  .cmp.bad { color: var(--color-bad); font-weight: 600; }
+  .cmp.sin { font-style: italic; }
+  .archivo-banner { background: color-mix(in srgb, var(--color-warn) 14%, transparent); border: 1px solid var(--color-warn); color: var(--color-fg); border-radius: 10px; padding: 10px 14px; font-size: 0.9em; margin: 0 0 16px; }
+  .mes-sel-wrap { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 0.85em; color: var(--color-fg-muted); }
+  .mes-sel-wrap[hidden] { display: none; }
+  .mes-sel-wrap select { font: inherit; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 8px; padding: 6px 10px; }
+  .vistas { display: flex; gap: 24px; border-bottom: 1px solid var(--color-border-line); margin: 0 0 28px; }
+  .vistas button { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 2px; cursor: pointer; color: var(--color-fg-muted); font-size: 0.8em; letter-spacing: 1.5px; text-transform: uppercase; }
+  .vistas button[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: 600; }
+  [data-vista][hidden] { display: none; }
+
+  footer { margin-top: 40px; color: var(--color-fg-muted); font-size: 0.78em; }
+  @media (max-width: 640px) {
+    .hbar-row { grid-template-columns: 8em 1fr 5.5em; }
+    table.pulso-table th, table.pulso-table td { padding: 6px 7px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="archivo-banner">Foto del cierre de diciembre 2026: así quedó el tablero el 03/12/2026. Estos números ya no se actualizan.</p>
+  <header>
+    <p class="eyebrow">BRUM — Pauta · Pulso (snapshot diario)</p>
+    <h1>Pulso de Pauta</h1>
+    <p class="lead">Gasto real de pauta del mes (Meta + Google): $851.466.</p>
+    <p class="note">
+      Mes en curso: <b>01/12 al 03/12/2026</b> (día 3 de 31).
+      Esta página se regenera automáticamente una vez por día con datos de Meta Ads, Google Ads y el Excel de Lu.
+      El diagnóstico narrativo, las recomendaciones y el seguimiento de pedidos siguen exclusivamente en el PDF semanal.
+    </p>
+    <p class="note">Datos actualizados: <b>03/12/2026 13:37</b></p>
+    
+    <div class="mes-sel-wrap" id="mes-sel-wrap" hidden>
+      <label for="mes-sel">Ver mes:</label>
+      <select id="mes-sel"></select>
+    </div>
+    <script>
+    (function () {
+      var NOMBRES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+      var enArchivo = location.pathname.indexOf('/archivo/') !== -1;
+      var base = enArchivo ? '' : 'archivo/';
+      var actual = enArchivo ? '../pauta.html' : 'pauta.html';
+      var m = location.pathname.match(/pauta-(\d{4}-\d{2})\.html/);
+      var aqui = m ? m[1] : 'actual';
+      function nombre(ym) { var p = ym.split('-'); return NOMBRES[parseInt(p[1], 10) - 1] + ' ' + p[0]; }
+      fetch(base + 'meses.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        var sel = document.getElementById('mes-sel');
+        var o = document.createElement('option');
+        o.value = actual; o.textContent = (d.en_curso ? nombre(d.en_curso) + ' · ' : '') + 'último dato';
+        if (aqui === 'actual') o.selected = true;
+        sel.appendChild(o);
+        (d.cerrados || []).slice().sort().reverse().forEach(function (ym) {
+          var op = document.createElement('option');
+          op.value = base + 'pauta-' + ym + '.html'; op.textContent = nombre(ym) + ' · cierre';
+          if (aqui === ym) op.selected = true;
+          sel.appendChild(op);
+        });
+        if (sel.options.length > 1) document.getElementById('mes-sel-wrap').hidden = false;
+        sel.addEventListener('change', function () { location.href = sel.value; });
+      }).catch(function () {});
+    })();
+    </script>
+  </header>
+
+  <div class="vistas" role="tablist">
+    <button type="button" role="tab" data-ir="mes" aria-selected="true">El mes</button>
+    <button type="button" role="tab" data-ir="evolucion" aria-selected="false">Evolución</button>
+  </div>
+
+  <div data-vista="mes">
+  <section id="entrega"><div class="entrega-lineas"><span class="badge ok">Entrega normal</span> <b>Consumo diario (últimos dos días):</b><br>Meta: 01/12 $314.918 · 02/12 $309.728 (sin presupuesto diario para comparar)<br>Google: hacen falta datos de tres días seguidos del reporte de Looker Studio para medir el consumo diario.</div></section>
+
+  <section id="senales">
+    <h2>Cómo viene la cuenta</h2>
+    <div class="signals"><div class="sig-card nodata"><div class="sig-head"><span class="sig-title">¿El lead pago está caro o barato?</span><span class="badge nodata">Sin dato</span></div><div class="sig-value">— <span class="sig-unit">costo por lead de la pauta</span></div><div class="sig-detail">No se encontró el bloque del mes en la pestaña Resumen del Excel de Lu</div><span class="sig-delta">Hace una semana: —</span><div class="sig-context"></div></div><div class="sig-card nodata"><div class="sig-head"><span class="sig-title">¿Vamos bien de ritmo de gasto?</span><span class="badge nodata">Sin dato</span></div><div class="sig-value">$8,8M <span class="sig-unit">gasto proyectado a fin de mes</span></div><div class="sig-detail">Falta el presupuesto del mes para comparar</div><span class="sig-delta">Hace una semana: —</span><div class="sig-context">Gasto real Meta + Google al día 3 de 31, proyectado a fin de mes</div></div><div class="sig-card nodata"><div class="sig-head"><span class="sig-title">Presupuesto extra para cumplir el objetivo · estimado</span><span class="badge nodata">Sin dato</span></div><div class="sig-value">— <span class="sig-unit"></span></div><div class="sig-detail">Falta la proyección o el costo por lead</div><span class="sig-delta">Hace una semana: —</span><div class="sig-context"></div></div><div class="sig-card ok"><div class="sig-head"><span class="sig-title">¿A qué ritmo entran los leads?</span><span class="badge ok">Cumple</span></div><div class="sig-value">50 <span class="sig-unit">leads por día</span></div><div class="sig-detail">Harían falta 40 por día en los 29 días que quedan</div><span class="sig-delta">Hace una semana: —</span><div class="sig-context">99 leads reales en 2 días (Excel de Lu)</div></div></div>
+  </section>
+
+  <section id="comparativo"><h2>Contra el mismo período del mes anterior</h2><p class="section-note">Del 01 al 03/12 contra del 01 al 03/11. Verde = mejor, rojo = peor; el gasto va sin color porque subir o bajar no es bueno ni malo por sí solo. Google y leads del Excel se comparan contra lo que el tablero guardó ese día del mes anterior: si ese día no hay dato guardado, la fila dice "sin dato".</p><div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Indicador</th><th class="num">Este mes</th><th class="num">Mes anterior</th><th class="num">Variación</th><th>Fuente del mes anterior</th></tr></thead><tbody><tr><td>Gasto Meta Ads</td><td class="num">$724.275</td><td class="num">$1.069.101</td><td class="num"><span class="cmp ">▼ 32%</span></td><td class="ref">API de Meta</td></tr><tr><td>Leads Meta Ads (según Meta)</td><td class="num">90</td><td class="num">113</td><td class="num"><span class="cmp bad">▼ 20%</span></td><td class="ref">API de Meta</td></tr><tr><td>Costo por lead Meta Ads (según Meta)</td><td class="num">$8.048</td><td class="num">$9.461</td><td class="num"><span class="cmp good">▼ 15%</span></td><td class="ref">API de Meta</td></tr><tr><td>Gasto Google Ads</td><td class="num">$127.191</td><td class="num">—</td><td class="num"><span class="cmp sin">sin dato del mes anterior</span></td><td class="ref">guardado el 03/11</td></tr><tr><td>Leads reales (Excel de Lu)</td><td class="num">99</td><td class="num">—</td><td class="num"><span class="cmp sin">sin dato del mes anterior</span></td><td class="ref">guardado el 03/11</td></tr></tbody></table></div></section>
+
+  <section class="kpis" id="resumen">
+    <div class="kpi-card">
+      <span class="kpi-label">Gasto Meta Ads</span>
+      <span class="kpi-value">$724.275</span>
+      <span class="kpi-sub">Campañas activas, mes en curso</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Gasto Google Ads</span>
+      <span class="kpi-value">$127.191</span>
+      <span class="kpi-sub">Campañas Search, mes en curso</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Gasto real total</span>
+      <span class="kpi-value">$851.466</span>
+      <span class="kpi-sub">Meta + Google, plataforma</span>
+    </div>
+  </section>
+
+  <section id="objetivo">
+    <h2>Avance hacia el objetivo del mes</h2>
+    <div class="goal-card">
+      <div class="goal-row">
+        <span>Leads reales: <span class="goal-value">99</span> de <span class="goal-value">1.255</span> (7,9%)</span>
+        <span class="goal-sub">Proyección a fin de mes: <span class="goal-value">1.535</span> (122,3% del objetivo)</span>
+      </div>
+      <div class="goal-bar-track">
+        <div class="goal-bar-fill" style="width:7.9%"></div>
+        <div class="goal-bar-proj" style="left:100.0%"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="alertas">
+    <h2>Campañas con gasto y cero resultados</h2>
+    <p class="section-note">Campañas activas que gastaron en el periodo pero no sumaron ningún resultado ni conversión. Es un hecho, no un diagnóstico de causa.</p>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Plataforma</th><th>Campaña</th><th class="num">Gasto</th></tr></thead>
+        <tbody><tr><td>Google Ads</td><td>Competencias</td><td class="num">$10.292</td></tr><tr><td>Google Ads</td><td>Search BYD</td><td class="num">$8.347</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="meta">
+    <h2>Meta Ads por campaña</h2>
+    <p class="section-note">Gasto y costo por resultado de cada campaña activa, mes en curso, agrupadas según el objetivo de la campaña en Meta: primero las de leads, después el resto. "Leads reales" son los que registra el sheet de Lu para el canal de esa campaña, y "Costo por lead real" divide el gasto de la campaña por esos leads. Las columnas en gris son solo referencia: lo que reporta Meta (puede incluir clics o conversaciones, y no siempre coincide con un lead real). No incluye las Campañas 1, 2 y 3 (BYD terminal).</p>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Campaña</th><th class="num">Gasto</th><th class="num">Leads reales (sheet de Lu)</th><th class="num">Costo por lead real</th><th class="ref">Referencia: qué reporta Meta</th><th class="num ref">Cantidad</th><th class="num ref">Costo / resultado</th></tr></thead>
+        <tbody><tr class="group-row"><td>Campañas de leads</td><td class="num">$689.001</td><td colspan="5"></td></tr><tr><td>Meta Formulario Por Marca</td><td class="num">$613.944</td><td class="num strong">69</td><td class="num strong">$8.898</td><td class="ref">Leads</td><td class="num ref">87</td><td class="num ref">$7.057</td></tr><tr><td>Oportunidades en el sitio web</td><td class="num">$54.173</td><td class="num strong">13</td><td class="num strong">$4.167</td><td class="ref">Clics a WhatsApp (sitio)</td><td class="num ref">22</td><td class="num ref">$2.462</td></tr><tr><td>Remarketing</td><td class="num">$20.884</td><td class="num strong">sin canal en el Excel</td><td class="num strong">—</td><td class="ref">Leads</td><td class="num ref">3</td><td class="num ref">$6.961</td></tr><tr class="group-row"><td>Otras campañas (tráfico, interacción, mensajes)</td><td class="num">$35.274</td><td colspan="5"></td></tr><tr><td>Campañas Filtrado de Leads</td><td class="num">$31.646</td><td class="num strong">0</td><td class="num strong">—</td><td class="ref">Conversaciones iniciadas</td><td class="num ref">4</td><td class="num ref">$7.912</td></tr><tr><td>Organicas - Tráfico IG Perfil | Test</td><td class="num">$3.628</td><td class="num strong">sin canal en el Excel</td><td class="num strong">—</td><td class="ref">Visitas de perfil</td><td class="num ref">42</td><td class="num ref">$86</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="google">
+    <h2>Google Ads por campaña</h2>
+    <p class="section-note">Campañas Search activas de la cuenta, mes en curso.</p>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Campaña</th><th class="num">Gasto</th><th class="num">Conversiones</th><th class="num">CPA</th></tr></thead>
+        <tbody><tr><td>Search Generico</td><td class="num">$61.653</td><td class="num">1,00</td><td class="num">$61.653</td></tr><tr><td>Search Marcas</td><td class="num">$40.847</td><td class="num">4,47</td><td class="num">$9.133</td></tr><tr><td>Competencias</td><td class="num">$10.292</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Search BYD</td><td class="num">$8.347</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Search Brum</td><td class="num">$6.051</td><td class="num">5,00</td><td class="num">$1.210</td></tr><tr><td>Youtube</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Search Concesionarios</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Display</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Remarketing</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Remarketing hilux (visitantes)</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Remarketing Fiat Cronos (visitantes)</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Remarketing Peugeot 208 (visitantes)</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Youtube #2</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Search Citydrive</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>RPM Chaco</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Concesionarios Cordoba</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Concesionario Santa Fe - Entre Rios</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr><tr><td>Search - Tu Proximo Auto</td><td class="num">$0</td><td class="num">0,00</td><td class="num">—</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="canales">
+    <h2>Leads por canal: CPL promedio y conversión a venta</h2>
+    <p class="section-note">Leads reales, inversión y costo por lead de cada canal según el Excel de Lu (fila TOTAL de "INV x CONCE Proyección"); ventas por canal según la pestaña Resumen del mismo Excel, donde se consolida el origen de cada venta. Mes en curso. Los canales orgánicos no tienen gasto de pauta asociado, por eso no muestran CPL. No incluye las Campañas 1, 2 y 3 (BYD terminal), que son un negocio aparte y no están en este Excel.</p>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Canal</th><th class="num">Leads</th><th class="num">Inversión</th><th class="num">CPL</th><th class="num">Ventas</th><th class="num">Tasa de conv. a venta</th></tr></thead>
+        <tbody><tr><td>Google Ads (pauta)</td><td class="num">10</td><td class="num">$123.389</td><td class="num">$12.339</td><td class="num">0</td><td class="num">0,00%</td></tr><tr><td>Meta Oportunidades</td><td class="num">13</td><td class="num">$45.252</td><td class="num">$3.481</td><td class="num">0</td><td class="num">0,00%</td></tr><tr><td>Meta Formulario</td><td class="num">69</td><td class="num">$522.793</td><td class="num">$7.577</td><td class="num">0</td><td class="num">0,00%</td></tr><tr><td>Filtrado de Leads / WhatsApp</td><td class="num">0</td><td class="num">$0</td><td class="num">—</td><td class="num">0</td><td class="num">—</td></tr><tr><td>Orgánico Google</td><td class="num">4</td><td class="num">—</td><td class="num">—</td><td class="num">0</td><td class="num">0,00%</td></tr><tr><td>Orgánico Redes</td><td class="num">1</td><td class="num">—</td><td class="num">—</td><td class="num">0</td><td class="num">0,00%</td></tr><tr><td>Otros orígenes</td><td class="num">2</td><td class="num">—</td><td class="num">—</td><td class="num">3</td><td class="num">150,00%</td></tr><tr style="font-weight:600"><td>TOTAL (incluye orgánicos)</td><td class="num">99</td><td class="num">$691.434</td><td class="num">$6.984</td><td class="num">6</td><td class="num">6,06%</td></tr><tr><td colspan="6" class="wrap note">El total de ventas (6) es el del Excel de seguimiento, igual que en la pestaña Comercial. El desglose por canal (pestaña Resumen) suma 3: la diferencia está en revisión con quien carga el Excel.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="escalar">
+    <h2>¿Dónde rinde más un peso extra?</h2>
+    <p class="section-note">Señales con reglas fijas, mes en curso. No son recomendaciones: muestran dónde hay demanda sin cubrir a un costo eficiente. El detalle de las reglas está en "Cómo se construye este pulso".</p>
+    <h3 class="sub">Google Ads · campañas limitadas por presupuesto</h3>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Campaña</th><th class="num">Gasto</th><th class="num">$/conversión</th><th class="num">Impr. perdidas por presupuesto</th><th>Señal</th></tr></thead>
+        <tbody><tr><td>Search Brum</td><td class="num">$6.051</td><td class="num">$1.210</td><td class="num">0%</td><td><span class="badge nometa">Estable</span></td></tr><tr><td>Search Marcas</td><td class="num">$40.847</td><td class="num">$9.133</td><td class="num">0%</td><td><span class="badge nometa">Estable</span></td></tr><tr><td>Search Generico</td><td class="num">$61.653</td><td class="num">$61.653</td><td class="num">0%</td><td><span class="badge nometa">Estable</span></td></tr><tr><td>Youtube</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Search Concesionarios</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Display</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Remarketing</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Remarketing hilux (visitantes)</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Remarketing Fiat Cronos (visitantes)</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Remarketing Peugeot 208 (visitantes)</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Youtube #2</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Search Citydrive</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>RPM Chaco</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Competencias</td><td class="num">$10.292</td><td class="num">—</td><td class="num">0%</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Concesionarios Cordoba</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Concesionario Santa Fe - Entre Rios</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Search BYD</td><td class="num">$8.347</td><td class="num">—</td><td class="num">0%</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr><td>Search - Tu Proximo Auto</td><td class="num">$0</td><td class="num">—</td><td class="num">—</td><td><span class="badge bad">Sin conversiones</span></td></tr><tr style="font-weight:600"><td>Promedio de la cuenta</td><td class="num">$127.191</td><td class="num">$12.145</td><td></td><td></td></tr></tbody>
+      </table>
+    </div>
+    <h3 class="sub">Meta · Formulario Por Marca, por conjunto de anuncios</h3>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Marca</th><th class="num">Gasto</th><th class="num">Leads reales (sheet)</th><th class="num">Costo por lead real</th><th class="num">Frecuencia</th><th>Señal</th></tr></thead>
+        <tbody><tr><td>Chery Formulario - Audiencias Similares</td><td class="num">$24.677</td><td class="num">11</td><td class="num">$2.243</td><td class="num">1,2</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>Toyota Formulario</td><td class="num">$18.928</td><td class="num">7</td><td class="num">$2.704</td><td class="num">1,2</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>Chery Formulario</td><td class="num">$45.068</td><td class="num">11</td><td class="num">$4.097</td><td class="num">1,3</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>BYD Formulario</td><td class="num">$4.349</td><td class="num">1</td><td class="num">$4.349</td><td class="num">1,1</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>Peugeot Formulario</td><td class="num">$19.457</td><td class="num">4</td><td class="num">$4.864</td><td class="num">1,3</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>Fiat Formulario</td><td class="num">$15.035</td><td class="num">3</td><td class="num">$5.012</td><td class="num">1,2</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>Nissan Formulario</td><td class="num">$54.631</td><td class="num">9</td><td class="num">$6.070</td><td class="num">1,3</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>Leapmotor</td><td class="num">$24.867</td><td class="num">4</td><td class="num">$6.217</td><td class="num">1,1</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>Volkswagen</td><td class="num">$12.605</td><td class="num">2</td><td class="num">$6.302</td><td class="num">1,2</td><td><span class="badge ok">Margen para escalar</span></td></tr><tr><td>Baic Formulario</td><td class="num">$178.992</td><td class="num">18</td><td class="num">$9.944</td><td class="num">1,3</td><td><span class="badge nometa">Estable</span></td></tr><tr><td>Prueba: Chevrolet Formulario</td><td class="num">$48.152</td><td class="num">3</td><td class="num">$16.051</td><td class="num">1,1</td><td><span class="badge warn">Costo alto</span></td></tr><tr><td>Ford Formulario Brenson</td><td class="num">$17.776</td><td class="num">1</td><td class="num">$17.776</td><td class="num">1,2</td><td><span class="badge warn">Costo alto</span></td></tr><tr><td>Haval Formulario Bs.As</td><td class="num">$120.485</td><td class="num">5</td><td class="num">$24.097</td><td class="num">1,2</td><td><span class="badge warn">Costo alto</span></td></tr><tr><td>Citroen Formulario (test manual publico amplio)</td><td class="num">$29.337</td><td class="num">1</td><td class="num">$29.337</td><td class="num">1,2</td><td><span class="badge warn">Costo alto</span></td></tr><tr style="font-weight:600"><td>Promedio Formulario Por Marca</td><td class="num">$614.358</td><td class="num">80</td><td class="num">$7.679</td><td></td><td></td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="trafico-web">
+    <h2>Tráfico pago a la web</h2>
+    <p class="section-note">Clics al enlace y visitas a la landing (la página terminó de cargar) que generaron los anuncios en el mes. Meta: por campaña, ordenado por visitas a la landing; el costo es gasto ÷ visitas a la landing, y solo se muestra en las campañas cuyo objetivo es llevar gente a la web (en las de formulario o mensajes, el objetivo pasa dentro de Meta y las visitas son un efecto secundario). Google: clics de cada campaña de Search y costo por clic. El tráfico orgánico de redes a la web se suma cuando esté conectado Google Analytics.</p>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Plataforma</th><th>Campaña</th><th class="num">Clics</th><th class="num">Visitas a la landing</th><th class="num">Costo</th></tr></thead>
+        <tbody><tr><td>Meta</td><td>Oportunidades en el sitio web</td><td class="num">585</td><td class="num">466</td><td class="num">$116</td></tr><tr><td>Meta</td><td>Meta Formulario Por Marca</td><td class="num">533</td><td class="num">68</td><td class="num"><span class="ref">— (el objetivo es dentro de Meta)</span></td></tr><tr><td>Meta</td><td>Remarketing</td><td class="num">74</td><td class="num">42</td><td class="num">$497</td></tr><tr><td>Meta</td><td>Organicas - Tráfico IG Perfil | Test</td><td class="num">45</td><td class="num">8</td><td class="num"><span class="ref">— (el objetivo es dentro de Meta)</span></td></tr><tr><td>Meta</td><td>Campañas Filtrado de Leads</td><td class="num">29</td><td class="num">0</td><td class="num"><span class="ref">— (el objetivo es dentro de Meta)</span></td></tr><tr><td>Google</td><td>Search Marcas</td><td class="num">296</td><td class="num ref">—</td><td class="num">$138 por clic</td></tr><tr><td>Google</td><td>Search Brum</td><td class="num">136</td><td class="num ref">—</td><td class="num">$44 por clic</td></tr><tr><td>Google</td><td>Search Generico</td><td class="num">131</td><td class="num ref">—</td><td class="num">$471 por clic</td></tr><tr><td>Google</td><td>Search BYD</td><td class="num">40</td><td class="num ref">—</td><td class="num">$209 por clic</td></tr><tr><td>Google</td><td>Competencias</td><td class="num">24</td><td class="num ref">—</td><td class="num">$429 por clic</td></tr><tr><td>Google</td><td>Youtube</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Search Concesionarios</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Display</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Remarketing</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Remarketing hilux (visitantes)</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Remarketing Fiat Cronos (visitantes)</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Remarketing Peugeot 208 (visitantes)</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Youtube #2</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Search Citydrive</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>RPM Chaco</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Concesionarios Cordoba</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Concesionario Santa Fe - Entre Rios</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr><td>Google</td><td>Search - Tu Proximo Auto</td><td class="num">0</td><td class="num ref">—</td><td class="num">—</td></tr><tr style="font-weight:600"><td>Meta</td><td>Total Meta</td><td class="num">1.266</td><td class="num">584</td><td></td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="costo-venta">
+    <h2>Costo por venta por canal · Noviembre</h2>
+    <p class="section-note">Último mes con ventas cerradas, según la pestaña Resumen del Excel de Lu. El costo por lead no alcanza para decidir: un canal con leads caros puede convertir más a venta. La columna "% inversión / % ventas" muestra qué parte de la inversión de pauta se llevó cada canal y qué parte de las ventas de pauta generó.</p>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Canal</th><th class="num">Inversión</th><th class="num">Ventas</th><th class="num">Costo por venta</th><th class="num">% inversión / % ventas</th><th>Lectura</th></tr></thead>
+        <tbody><tr><td>Meta Oportunidades</td><td class="num">$101.130</td><td class="num">1</td><td class="num">$101.130 <span class="badge ok">el más barato</span></td><td class="num">1% / 6%</td><td>vende más de lo que gasta</td></tr><tr><td>WhatsApp filtrado</td><td class="num">$263.906</td><td class="num">1</td><td class="num">$263.906</td><td class="num">2% / 6%</td><td>vende más de lo que gasta</td></tr><tr><td>Meta Formulario</td><td class="num">$8.298.032</td><td class="num">15</td><td class="num">$553.202</td><td class="num">78% / 83%</td><td>vende más de lo que gasta</td></tr><tr><td>Google Ads</td><td class="num">$1.948.174</td><td class="num">1</td><td class="num">$1.948.174</td><td class="num">18% / 6%</td><td>gasta más de lo que vende</td></tr><tr style="font-weight:600"><td>Total pauta</td><td class="num">$10.611.243</td><td class="num">18</td><td class="num">$589.514</td><td class="num">100% / 100%</td><td></td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+
+  <section id="dealers">
+    <h2>CPL por concesionario vs. promedio de cuenta</h2>
+    <p class="section-note">Top 10 marcas por inversión en el Excel, mes en curso. El promedio de cuenta surge de dividir la inversión total pauta por los leads reales totales del mes (incluye leads orgánicos, que diluyen el promedio).</p>
+    <div class="chart-box">
+      <div class="hbar-row"><span class="hbar-label">GWM Devoto</span><div class="bar-track"><div class="bar-fill" style="width:100.0%;background:var(--color-bad)"></div></div><span class="hbar-value">$18.565</span></div><div class="hbar-row"><span class="hbar-label">Beta Automotores</span><div class="bar-track"><div class="bar-fill" style="width:53.1%;background:var(--color-warn)"></div></div><span class="hbar-value">$9.849</span></div><div class="hbar-row"><span class="hbar-label">Baic Robayna</span><div class="bar-track"><div class="bar-fill" style="width:46.7%;background:var(--color-warn)"></div></div><span class="hbar-value">$8.675</span></div><div class="hbar-row"><span class="hbar-label">Chery Nave Motors</span><div class="bar-track"><div class="bar-fill" style="width:39.5%;background:var(--color-warn)"></div></div><span class="hbar-value">$7.334</span></div><div class="hbar-row"><span class="hbar-label">MB Autos - Baic</span><div class="bar-track"><div class="bar-fill" style="width:50.0%;background:var(--color-warn)"></div></div><span class="hbar-value">$9.287</span></div><div class="hbar-row"><span class="hbar-label">GWM AutoSmart</span><div class="bar-track"><div class="bar-fill" style="width:89.4%;background:var(--color-bad)"></div></div><span class="hbar-value">$16.594</span></div><div class="hbar-row"><span class="hbar-label">Baic Nordelta</span><div class="bar-track"><div class="bar-fill" style="width:46.7%;background:var(--color-warn)"></div></div><span class="hbar-value">$8.676</span></div><div class="hbar-row"><span class="hbar-label">Grupo SVA</span><div class="bar-track"><div class="bar-fill" style="width:36.1%;background:var(--color-ok)"></div></div><span class="hbar-value">$6.709</span></div><div class="hbar-row"><span class="hbar-label">Nisscar</span><div class="bar-track"><div class="bar-fill" style="width:28.0%;background:var(--color-ok)"></div></div><span class="hbar-value">$5.190</span></div><div class="hbar-row"><span class="hbar-label">Toyota Olivieri</span><div class="bar-track"><div class="bar-fill" style="width:42.5%;background:var(--color-warn)"></div></div><span class="hbar-value">$7.886</span></div>
+      <div class="avg-label">Línea de promedio de cuenta: $6.984</div>
+    </div>
+    <div class="dash-table-wrap">
+      <table class="pulso-table">
+        <thead><tr><th>Marca</th><th class="num">Inversión</th><th class="num">% del total</th><th class="num">CPL</th><th class="num">vs. promedio</th><th class="num">Ventas</th><th>Estado</th></tr></thead>
+        <tbody><tr><td>GWM Devoto</td><td class="num">$74.261</td><td class="num">10,7%</td><td class="num">$18.565</td><td class="num">2,66x</td><td class="num">0</td><td><span class="badge bad">Revisar prioritario</span></td></tr><tr><td>Beta Automotores</td><td class="num">$68.946</td><td class="num">10,0%</td><td class="num">$9.849</td><td class="num">1,41x</td><td class="num">0</td><td><span class="badge warn">Revisar</span></td></tr><tr><td>Baic Robayna</td><td class="num">$60.722</td><td class="num">8,8%</td><td class="num">$8.675</td><td class="num">1,24x</td><td class="num">2</td><td><span class="badge warn">A vigilar</span></td></tr><tr><td>Chery Nave Motors</td><td class="num">$58.671</td><td class="num">8,5%</td><td class="num">$7.334</td><td class="num">1,05x</td><td class="num">0</td><td><span class="badge warn">A vigilar</span></td></tr><tr><td>MB Autos - Baic</td><td class="num">$55.721</td><td class="num">8,1%</td><td class="num">$9.287</td><td class="num">1,33x</td><td class="num">0</td><td><span class="badge warn">Revisar</span></td></tr><tr><td>GWM AutoSmart</td><td class="num">$49.783</td><td class="num">7,2%</td><td class="num">$16.594</td><td class="num">2,38x</td><td class="num">0</td><td><span class="badge bad">Revisar prioritario</span></td></tr><tr><td>Baic Nordelta</td><td class="num">$43.382</td><td class="num">6,3%</td><td class="num">$8.676</td><td class="num">1,24x</td><td class="num">0</td><td><span class="badge warn">A vigilar</span></td></tr><tr><td>Grupo SVA</td><td class="num">$40.255</td><td class="num">5,8%</td><td class="num">$6.709</td><td class="num">0,96x</td><td class="num">2</td><td><span class="badge ok">OK</span></td></tr><tr><td>Nisscar</td><td class="num">$36.327</td><td class="num">5,3%</td><td class="num">$5.190</td><td class="num">0,74x</td><td class="num">0</td><td><span class="badge ok">OK</span></td></tr><tr><td>Toyota Olivieri</td><td class="num">$31.546</td><td class="num">4,6%</td><td class="num">$7.886</td><td class="num">1,13x</td><td class="num">0</td><td><span class="badge warn">A vigilar</span></td></tr></tbody>
+      </table>
+    </div>
+    <div class="legend">
+      <span class="legend-item"><span class="badge ok">OK</span> CPL igual o por debajo del promedio de cuenta (1x o menos)</span>
+      <span class="legend-item"><span class="badge warn">A vigilar</span> Entre 1x y 1,3x el promedio</span>
+      <span class="legend-item"><span class="badge warn">Revisar</span> Entre 1,3x y 2x el promedio</span>
+      <span class="legend-item"><span class="badge bad">Revisar prioritario</span> Más de 2x el promedio</span>
+    </div>
+  </section>
+
+  </div>
+
+  <div data-vista="evolucion" hidden>
+  <section id="evolucion">
+    <h2>Evolución mes a mes</h2>
+    <p class="section-note">Total de pauta de cada mes cerrado, según la pestaña Resumen del Excel de Lu (fila "Total Paid"). La flecha compara contra el mes anterior: verde = mejor, rojo = peor; la inversión va sin color. Montos en pesos de cada mes, sin ajustar por inflación. Costo por lead, costo por venta y conversión se recalculan como inversión ÷ leads, inversión ÷ ventas y ventas ÷ leads.</p>
+    <div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Mes</th><th class="num">Inversión pauta</th><th class="num">Leads pauta</th><th class="num">Costo por lead</th><th class="num">Ventas pauta</th><th class="num">Costo por venta</th><th class="num">Conversión a venta</th></tr></thead><tbody><tr><td>Marzo</td><td class="num">$14.426.805</td><td class="num">2.665</td><td class="num">$5.413</td><td class="num">25</td><td class="num">$577.072</td><td class="num">0,94%</td></tr><tr><td>Abril</td><td class="num">$11.191.118 <span class="cmp ">▼22%</span></td><td class="num">2.020 <span class="cmp bad">▼24%</span></td><td class="num">$5.540 <span class="cmp bad">▲2%</span></td><td class="num">23 <span class="cmp bad">▼8%</span></td><td class="num">$486.570 <span class="cmp good">▼16%</span></td><td class="num">1,14% <span class="cmp good">▲21%</span></td></tr><tr><td>Mayo</td><td class="num">$13.921.264 <span class="cmp ">▲24%</span></td><td class="num">2.102 <span class="cmp good">▲4%</span></td><td class="num">$6.623 <span class="cmp bad">▲20%</span></td><td class="num">23 <span class="cmp">=</span></td><td class="num">$605.272 <span class="cmp bad">▲24%</span></td><td class="num">1,09% <span class="cmp bad">▼4%</span></td></tr><tr><td>Junio</td><td class="num">$14.290.578 <span class="cmp ">▲3%</span></td><td class="num">1.960 <span class="cmp bad">▼7%</span></td><td class="num">$7.291 <span class="cmp bad">▲10%</span></td><td class="num">29 <span class="cmp good">▲26%</span></td><td class="num">$492.779 <span class="cmp good">▼19%</span></td><td class="num">1,48% <span class="cmp good">▲35%</span></td></tr><tr><td>Julio</td><td class="num">$14.437.173 <span class="cmp ">▲1%</span></td><td class="num">1.824 <span class="cmp bad">▼7%</span></td><td class="num">$7.915 <span class="cmp bad">▲9%</span></td><td class="num">19 <span class="cmp bad">▼34%</span></td><td class="num">$759.851 <span class="cmp bad">▲54%</span></td><td class="num">1,04% <span class="cmp bad">▼30%</span></td></tr><tr><td>Agosto</td><td class="num">$12.133.830 <span class="cmp ">▼16%</span></td><td class="num">1.666 <span class="cmp bad">▼9%</span></td><td class="num">$7.283 <span class="cmp good">▼8%</span></td><td class="num">17 <span class="cmp bad">▼11%</span></td><td class="num">$713.755 <span class="cmp good">▼6%</span></td><td class="num">1,02% <span class="cmp bad">▼2%</span></td></tr><tr><td>Septiembre</td><td class="num">$11.726.486 <span class="cmp ">▼3%</span></td><td class="num">1.402 <span class="cmp bad">▼16%</span></td><td class="num">$8.364 <span class="cmp bad">▲15%</span></td><td class="num">33 <span class="cmp good">▲94%</span></td><td class="num">$355.348 <span class="cmp good">▼50%</span></td><td class="num">2,35% <span class="cmp good">▲131%</span></td></tr><tr><td>Octubre</td><td class="num">$12.228.956 <span class="cmp ">▲4%</span></td><td class="num">1.471 <span class="cmp good">▲5%</span></td><td class="num">$8.313 <span class="cmp good">▼1%</span></td><td class="num">40 <span class="cmp good">▲21%</span></td><td class="num">$305.724 <span class="cmp good">▼14%</span></td><td class="num">2,72% <span class="cmp good">▲16%</span></td></tr><tr><td>Noviembre</td><td class="num">$10.611.243 <span class="cmp ">▼13%</span></td><td class="num">1.124 <span class="cmp bad">▼24%</span></td><td class="num">$9.441 <span class="cmp bad">▲14%</span></td><td class="num">18 <span class="cmp bad">▼55%</span></td><td class="num">$589.514 <span class="cmp bad">▲93%</span></td><td class="num">1,60% <span class="cmp bad">▼41%</span></td></tr></tbody></table></div><h3 class="sub">Costo por lead por canal</h3><div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Canal</th><th class="num">Jun</th><th class="num">Jul</th><th class="num">Ago</th><th class="num">Sep</th><th class="num">Oct</th><th class="num">Nov</th></tr></thead><tbody><tr><td>Google Ads</td><td class="num">$16.084 <span class="cmp bad">▲20%</span></td><td class="num">$9.727 <span class="cmp good">▼40%</span></td><td class="num">$15.961 <span class="cmp bad">▲64%</span></td><td class="num">$23.788 <span class="cmp bad">▲49%</span></td><td class="num">$39.640 <span class="cmp bad">▲67%</span></td><td class="num">$19.289 <span class="cmp good">▼51%</span></td></tr><tr><td>Meta Formulario</td><td class="num">$6.658 <span class="cmp bad">▲49%</span></td><td class="num">$7.545 <span class="cmp bad">▲13%</span></td><td class="num">$6.600 <span class="cmp good">▼13%</span></td><td class="num">$7.595 <span class="cmp bad">▲15%</span></td><td class="num">$7.138 <span class="cmp good">▼6%</span></td><td class="num">$8.707 <span class="cmp bad">▲22%</span></td></tr><tr><td>Meta Oportunidades</td><td class="num">$11.646 <span class="cmp good">▼37%</span></td><td class="num">$17.672 <span class="cmp bad">▲52%</span></td><td class="num">$4.771 <span class="cmp good">▼73%</span></td><td class="num">$7.265 <span class="cmp bad">▲52%</span></td><td class="num">$5.614 <span class="cmp good">▼23%</span></td><td class="num">$2.408 <span class="cmp good">▼57%</span></td></tr><tr><td>WhatsApp filtrado</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">$10.906</td><td class="num">$14.690 <span class="cmp bad">▲35%</span></td><td class="num">$9.425 <span class="cmp good">▼36%</span></td></tr></tbody></table></div>
+  </section>
+
+  <section id="historico">
+    <h2>Últimos 6 meses en gráficos</h2>
+    <div class="minis"><div class="chart-box mini"><div class="mini-title">Inversión en pauta</div><div class="vchart"><div class="vcol"><span class="vval">$14,3M</span><div class="vbar-track"><div class="vbar" style="height:99%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$14,4M</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$12,1M</span><div class="vbar-track"><div class="vbar" style="height:84%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$11,7M</span><div class="vbar-track"><div class="vbar" style="height:81%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$12,2M</span><div class="vbar-track"><div class="vbar" style="height:85%"></div></div><span class="vlab">Oct</span></div><div class="vcol"><span class="vval">$10,6M</span><div class="vbar-track"><div class="vbar" style="height:73%"></div></div><span class="vlab">Nov</span></div></div></div><div class="chart-box mini"><div class="mini-title">Costo por lead de la pauta</div><div class="vchart"><div class="vcol"><span class="vval">$7,3k</span><div class="vbar-track"><div class="vbar" style="height:77%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$7,9k</span><div class="vbar-track"><div class="vbar" style="height:84%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$7,3k</span><div class="vbar-track"><div class="vbar" style="height:77%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$8,4k</span><div class="vbar-track"><div class="vbar" style="height:89%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$8,3k</span><div class="vbar-track"><div class="vbar" style="height:88%"></div></div><span class="vlab">Oct</span></div><div class="vcol"><span class="vval">$9,4k</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Nov</span></div></div></div><div class="chart-box mini"><div class="mini-title">Costo por venta de la pauta</div><div class="vchart"><div class="vcol"><span class="vval">$493k</span><div class="vbar-track"><div class="vbar" style="height:65%"></div></div><span class="vlab">Jun</span></div><div class="vcol"><span class="vval">$760k</span><div class="vbar-track"><div class="vbar" style="height:100%"></div></div><span class="vlab">Jul</span></div><div class="vcol"><span class="vval">$714k</span><div class="vbar-track"><div class="vbar" style="height:94%"></div></div><span class="vlab">Ago</span></div><div class="vcol"><span class="vval">$355k</span><div class="vbar-track"><div class="vbar" style="height:47%"></div></div><span class="vlab">Sep</span></div><div class="vcol"><span class="vval">$306k</span><div class="vbar-track"><div class="vbar" style="height:40%"></div></div><span class="vlab">Oct</span></div><div class="vcol"><span class="vval">$590k</span><div class="vbar-track"><div class="vbar" style="height:78%"></div></div><span class="vlab">Nov</span></div></div></div></div>
+  </section>
+  </div>
+
+  <script>
+  (function () {
+    var botones = document.querySelectorAll('.vistas button');
+    function ir(v) {
+      botones.forEach(function (b) { b.setAttribute('aria-selected', b.dataset.ir === v ? 'true' : 'false'); });
+      document.querySelectorAll('[data-vista]').forEach(function (d) { d.hidden = d.dataset.vista !== v; });
+    }
+    botones.forEach(function (b) { b.addEventListener('click', function () {
+      ir(b.dataset.ir);
+      try { history.replaceState(null, '', b.dataset.ir === 'mes' ? location.pathname : '#evolucion'); } catch (e) {}
+    }); });
+    if (location.hash === '#evolucion') ir('evolucion');
+  })();
+  </script>
+
+  <details class="methodology">
+    <summary>Cómo se construye este pulso</summary>
+    <ul>
+      <li>Señales de cuenta: (1) proyección de leads a fin de mes ÷ objetivo, del Excel de Lu — verde desde 100%, amarillo entre 80% y 100%, rojo debajo de 80%; el contexto cuenta los concesionarios con objetivo que proyectan menos del 60% de su meta. (2) Costo por lead de la pauta del mes (fila "Total Paid" de la pestaña Resumen de Lu) contra el mes anterior — verde si es igual o más barato, amarillo hasta 15% más caro, rojo si sube más. (3) Gasto real Meta + Google proyectado a fin de mes contra el presupuesto del mes — verde entre 90% y 105%, amarillo entre 80% y 115%, rojo fuera de eso; sin presupuesto cargado muestra "Sin dato". (4) Presupuesto extra estimado: leads que faltan entre la proyección a fin de mes y el objetivo × costo por lead actual de la pauta; se recalcula cada día sobre la proyección, sin esperar al cierre. Es un piso: supone que los leads extra cuestan lo mismo que los actuales. (5) Ritmo diario: leads reales ÷ días transcurridos, contra los leads por día que harían falta en los días restantes (días según el Excel de Lu); toma el mismo color que la señal 1. La comparación "hace una semana" usa el valor guardado 7 días antes dentro del mismo mes.</li>
+      <li>¿Dónde rinde más un peso extra? Google: "Margen para escalar" = pierde 10% o más de impresiones por presupuesto y su costo por conversión es igual o menor al promedio de la cuenta; "Limitada, pero cara" = pierde 10% o más por presupuesto pero cuesta más que el promedio; "Estable" = pierde menos de 10%. Dato de impresiones perdidas: planilla puente de Looker Studio. Meta (conjuntos activos de Formulario Por Marca; los leads son los del sheet de Lu en Meta Formulario, sumando los concesionarios de cada marca según la pestaña "Inversion Oportunidades"; si una marca no se puede relacionar, se usan los leads de Meta y se marca "(Meta)"): "Saturándose" = frecuencia del mes de 3 o más; "Costo alto" = costo por lead mayor a 1,3x el promedio de la campaña; "Vigilar frecuencia" = frecuencia entre 2,5 y 3; "Margen para escalar" = costo por lead igual o menor al promedio y frecuencia menor a 2,5; "Estable" = el resto.</li>
+      <li>Alertas de entrega: se compara el gasto de cada uno de los dos últimos días contra el presupuesto diario de la plataforma (presupuesto del mes ÷ días del mes). Si los dos días están en 5% o menos: "sin entrega"; si están en 50% o menos: "consumo bajo". Meta usa el gasto diario por campaña (sin las campañas de BYD terminal); Google usa la diferencia entre los acumulados de reportes de Looker Studio de días consecutivos.</li>
+      <li>Costo por venta por canal e histórico: salen de la pestaña Resumen del Excel de Lu (último mes cerrado y los 6 meses cerrados anteriores). El costo por venta se recalcula siempre como inversión ÷ ventas, sin usar la columna del Excel, para que todos los meses se calculen igual.</li>
+      <li>Contra el mismo período del mes anterior: del día 1 a hoy contra del día 1 al mismo día del mes anterior (si el mes anterior es más corto, hasta su último día). Meta se consulta a la API para los dos períodos, sin las campañas de BYD terminal. Google Ads y los leads del Excel de Lu se comparan contra el valor que el tablero guardó ese día del mes anterior; si ese día no se guardó nada, la fila dice "sin dato". Mientras el Excel de Lu siga en el mes anterior (cierre), esta comparación no se muestra.</li>
+      <li>Selector de mes: el último día de cada mes se guarda una foto fija del tablero, que ya no cambia. La foto se toma de la última actualización del mes, no de los días de cierre siguientes, para no mezclar el Google Ads del mes nuevo. La foto de noviembre 2026 es la del 30/11 (todavía con el formato anterior, sin pestañas).</li>
+      <li>Meta Ads y Google Ads: gasto y resultados reales desde el día 1 del mes en curso hasta hoy. Esta página se regenera una vez por día (no en vivo, a diferencia de la versión que vive en Claude).</li>
+      <li>Excel de Lu: fila TOTAL y detalle por concesionario de la hoja "INV x CONCE Proyección". Si Lu arma una pestaña nueva para el próximo mes con otro nombre, hay que avisarle a Claude para actualizar el rango.</li>
+      <li>Campaña 1 (Prioritarios), Campaña 2 (Genérica BYD + no prioritarios) y Campaña 3 (Escala Seal 5, sumada el 25/11) son un trabajo aparte que se le hace directamente a la terminal BYD, no a los concesionarios Brum. Se excluyen por completo de este tablero — de la tabla de Meta Ads, de la inversión total y de cualquier cruce — porque nunca van a aparecer en el Excel de Lu (corregido 20/11 por aclaración directa de Agos).</li>
+      <li>El CPL por concesionario usa inversión reportada en el Excel ÷ leads reales reportados en el Excel, igual que en el informe semanal. El semáforo es puramente por CPL vs. promedio: más de 2x es "Revisar prioritario", entre 1,3x y 2x es "Revisar", entre 1x y 1,3x es "A vigilar", 1x o menos es "OK".</li>
+      <li>Leads por canal: toma directamente las columnas que el Excel de Lu ya calcula por canal (Google Pauta, Meta Oportunidades, Meta Formulario, Filtrado de Leads/WhatsApp, y los dos orgánicos). El CPL de cada canal es inversión ÷ leads reales de ese canal; la tasa de conversión a venta es ventas ÷ leads reales de ese canal, tal cual las carga Lu. La fila TOTAL incluye los leads orgánicos, que diluyen el CPL y la tasa de conversión promedio de cuenta.</li>
+      <li>El avance hacia el objetivo del mes y la proyección a fin de mes usan las columnas que el propio Excel de Lu ya calcula (objetivo, reales y proyectados a fin de mes).</li>
+      <li>La alerta de campañas con gasto y cero resultados es un hecho objetivo (gasto &gt; 0 y resultado = 0), sin interpretar la causa.</li>
+      <li>Esta vista es solo números: diagnóstico, recomendaciones y seguimiento de pedidos siguen en el PDF semanal, no acá.</li>
+    </ul>
+  </details>
+
+  <footer>Pulso de Pauta BRUM · snapshot generado automáticamente por MOW Digital · no requiere inicio de sesión</footer>
+</div>
+</body>
+</html>

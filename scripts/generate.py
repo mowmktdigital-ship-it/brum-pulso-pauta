@@ -407,6 +407,37 @@ def resumen_total_paid(values, month_idx):
     return None
 
 
+def _resumen_split(values):
+    """Divide la pestaña Resumen en [(mes_idx, filas)] en el orden en que aparecen."""
+    out = []
+    for r in values or []:
+        label = (r[1] if len(r) > 1 else '').strip().upper()
+        if label in MESES:
+            out.append((MESES.index(label), [r]))
+        elif out:
+            out[-1][1].append(r)
+    return out
+
+
+def merge_resumen(cur_values, prev_values, cur_month_idx):
+    """03/12: Lu arma un archivo por mes y el Resumen del archivo nuevo trae el mes anterior
+    copiado antes del cierre. Para los meses anteriores manda el archivo del mes anterior
+    (resumen_prev_values.json); para el mes del Excel, el archivo actual."""
+    if not prev_values:
+        return cur_values
+    prev = _resumen_split(prev_values)
+    cur = _resumen_split(cur_values)
+    vistos = {m for m, _ in prev if m != cur_month_idx}
+    filas = []
+    for m, rows in prev:
+        if m != cur_month_idx:
+            filas.extend(rows)
+    for m, rows in cur:
+        if m not in vistos:
+            filas.extend(rows)
+    return filas
+
+
 def resumen_blocks(values):
     """Parsea la pestaña Resumen: {mes_idx: {nombre_fila_lower: {'inv','leads','ventas'}}}."""
     out, cur = {}, None
@@ -1287,11 +1318,20 @@ def main():
     channel_rows, channel_total = build_channel_rows(
         excel_values, resumen_blocks(load_optional('resumen_values.json', [])).get(now.month - 1))
 
+    # 03/12: la planilla de Tomás trae "Actualizado" como D/M/AAAA; se pasa a AAAA-MM-DD.
+    _asof = str(google_raw.get('as_of') or '')
+    if '/' in _asof:
+        try:
+            _d, _m, _y = (int(x) for x in _asof.split()[0].split('/'))
+            google_raw['as_of'] = datetime.date(_y, _m, _d).isoformat()
+        except ValueError:
+            pass
     google_unavailable = bool(google_raw.get('unavailable'))
     google_stale = (not google_unavailable) and google_raw.get('as_of') != now.strftime('%Y-%m-%d')
 
-    resumen_values = load_optional('resumen_values.json', [])
-    presupuesto = load_optional('presupuesto.json', {})
+    resumen_values = merge_resumen(load_optional('resumen_values.json', []),
+                                   load_optional('resumen_prev_values.json', []), now.month - 1)
+    presupuesto =load_optional('presupuesto.json', {})
     history = load_optional('history.json', [])
     try:
         ritmo_dias = (int(parse_num(excel_values[1][7])), int(parse_num(excel_values[1][8])))
