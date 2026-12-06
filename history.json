@@ -117,5 +117,19 @@
   "mes_dato": "2026-12",
   "leads": 142.0,
   "meta_leads": 146.0
+ },
+ {
+  "fecha": "2026-12-06",
+  "proy_pct": 70.1195219123506,
+  "cpl_pauta": null,
+  "gasto_proy": 9512015.066751666,
+  "extra": null,
+  "ritmo": 28.4,
+  "meta_acum": 1516905.23,
+  "google_acum": 324129.94421,
+  "google_as_of": "2026-12-06",
+  "mes_dato": "2026-12",
+  "leads": 142.0,
+  "meta_leads": 170.0
  }
 ]
