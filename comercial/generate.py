@@ -10,6 +10,8 @@ Lee, desde comercial/data/ (carpeta ignorada por git, la llena la tarea diaria):
                    "INV x CONCE Proyeccion": concesionarios con objetivo y fila TOTAL).            OBLIGATORIO
 Y desde comercial/:
   - notas.json  -> registro de cambios de pauta (fecha + texto).                                  opcional
+  - objetivos.json -> objetivos por mes, con el nombre del mes de la planilla en minúscula como clave:
+                   {"diciembre": {"ventas": 60, "nota": "...", "costo_por_venta_referencia": null}}  opcional
 
 Si falta un archivo obligatorio, tiene un formato inesperado o es de más de 36 horas, sale con
 código distinto de 0 y NO escribe comercial.html (queda publicada la versión anterior).
@@ -235,7 +237,7 @@ def barras_concesionarios(filas):
 
 
 # ---------------------------------------------------------------- página
-def construir(panel, excel, notas, ahora):
+def construir(panel, excel, notas, ahora, objetivos=None):
     semanas_raw = [s for s in panel['semanas'] if s['charlas'] > 0]
     semanas = []
     for s in semanas_raw:
@@ -282,10 +284,40 @@ def construir(panel, excel, notas, ahora):
         f'Semana anterior: {num(ant["handoff"])}' if ant else None,
         'El hand off le muestra a la persona un mensaje en el chat para seguir por WhatsApp con un asesor',
         etiqueta='En uso' if ult['handoff'] > 0 else 'Sin uso'))
-    sig.append(sig_card(
-        'Ventas registradas', 'nometa', num(total.get('ventas')), 'ventas' + (f' en {mes.lower()}' if mes else ''),
-        'Según el Excel de seguimiento, por concesionario', None,
-        'Sumamos el semáforo cuando esté definido el objetivo de ventas del mes', etiqueta='Sin meta'))
+    ventas = total.get('ventas')
+    obj_mes = (objetivos or {}).get(mes.lower(), {})
+    obj_v = obj_mes.get('ventas')
+    if obj_v and ventas is not None:
+        avance = ventas / obj_v * 100
+        dias_t, dias_r = excel.get('dias_transcurridos'), excel.get('dias_restantes')
+        if cerrado or not dias_t:
+            esperado = 100.0
+        else:
+            esperado = dias_t / (dias_t + (dias_r or 0)) * 100
+        rel = avance / esperado if esperado else None
+        est_v = 'nodata' if rel is None else 'ok' if rel >= 1 else 'warn' if rel >= 0.75 else 'bad'
+        det = (f'{pct(avance)} del objetivo' + ('' if cerrado else f'; a esta altura del mes el ritmo pide {pct(esperado)}'))
+        sig.append(sig_card(
+            '¿Vendemos lo que esperábamos?', est_v, num(ventas), f'ventas de {num(obj_v)}',
+            det, None, esc(obj_mes.get('nota') or 'Según el Excel de seguimiento')))
+    else:
+        sig.append(sig_card(
+            'Ventas registradas', 'nometa', num(ventas), 'ventas' + (f' en {mes.lower()}' if mes else ''),
+            'Según el Excel de seguimiento, por concesionario', None,
+            'Sumamos el semáforo cuando esté definido el objetivo de ventas del mes', etiqueta='Sin meta'))
+
+    inv = total.get('inversion')
+    if inv and ventas:
+        ref = obj_mes.get('costo_por_venta_referencia')
+        cpv = inv / ventas
+        est_c = 'nometa' if not ref else ('ok' if cpv <= ref else 'bad')
+        sig.append(sig_card(
+            '¿Cuánto nos cuesta cada venta?', est_c, '$' + num(cpv), 'por venta' + (f' · {mes.lower()}' if mes else ''),
+            f'${num(inv)} de inversión ÷ {num(ventas)} ventas, contando las orgánicas',
+            None,
+            ('Referencia aceptable: $' + num(ref)) if ref else
+            'El costo por venta solo de pauta está en la pestaña Pauta. Falta que Brum defina cuánto es aceptable',
+            etiqueta=None if ref else 'Sin meta'))
 
     # Alerta
     alerta = ''
@@ -551,9 +583,11 @@ def main():
         panel = cargar('panel.json')
         excel = cargar('excel.json')
         validar(panel, excel, ahora)
+        obj_p = os.path.join(HERE, 'objetivos.json')
+        objetivos = json.load(open(obj_p, encoding='utf-8')) if os.path.exists(obj_p) else {}
         notas_p = os.path.join(HERE, 'notas.json')
         notas = json.load(open(notas_p, encoding='utf-8')) if os.path.exists(notas_p) else []
-        pagina = construir(panel, excel, notas, ahora)
+        pagina = construir(panel, excel, notas, ahora, objetivos)
     except (DatosInvalidos, KeyError, ValueError, TypeError) as e:
         print('ERROR: no se publica comercial.html: %s' % e, file=sys.stderr)
         return 2

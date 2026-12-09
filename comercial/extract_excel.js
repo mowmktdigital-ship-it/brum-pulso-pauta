@@ -25,7 +25,7 @@
   for (const f of filas) {
     const nombre = f[0];
     if (!nombre || nombre === '-' || nombre === 'CONCESIONARIO') continue;
-    const fila = { nombre, objetivo: num(f[1]), leads: num(f[2]), ventas: num(f[4]), proyectado: num(f[6]) };
+    const fila = { nombre, objetivo: num(f[1]), leads: num(f[2]), ventas: num(f[4]), proyectado: num(f[6]), inversion: num(f[7]) };
     if (nombre.toUpperCase() === 'TOTAL') { out.total = fila; continue; }
     if (fila.objetivo == null && fila.leads == null) continue;
     if ((fila.objetivo || 0) > 0) out.concesionarios.push(fila);
