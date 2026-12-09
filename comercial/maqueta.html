@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulso Comercial completo</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="Maqueta de la pestaña Comercial del tablero BRUM tal como debería quedar con todos los datos. Cada bloque indica si el dato es real o simulado y qué fuente falta conectar. Tarjetas con semáforo, embudos, tablas y barras en estilo sobrio, con títulos en serif.">
+<style>
+/* VOICE: sobria, de tablero de trabajo, igual a la pestaña Comercial publicada.
+   IDEA: la misma página que ve Brum todos los días, ya completa, con cada bloque marcado real o simulado.
+   PICTURE: tarjetas con semáforo, embudo por canal y embudo del sitio como piezas centrales.
+   COLOUR and TYPE: los del Pulso (Georgia + sans del sistema, verde/amarillo/rojo); violeta solo para marcar lo simulado.
+   LAYOUT: una columna de 980px, secciones por pregunta, resumen de pedidos al final. */
+:root{color-scheme:light dark;
+--fg:light-dark(#1a1a18,#ece9e2);--mut:light-dark(#6b6b63,#9c9a92);--bg:light-dark(#fff,#15140f);--pan:light-dark(#f7f7f3,#1d1c16);
+--line:light-dark(#e6e4dd,#332f23);--ok:light-dark(#2f7a3c,#6fc37c);--warn:light-dark(#b5750f,#e2a640);--bad:light-dark(#b93c3c,#e2726a);
+--sim:light-dark(#6a4bb5,#b6a2f0);--simbg:light-dark(#f3effb,#231f30);--serif:Georgia,"Times New Roman",serif;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--sans);overflow-x:clip}
+.wrap{max-width:980px;margin:0 auto;padding:32px 16px 64px}
+h1,h2{font-family:var(--serif);font-weight:400}h1{font-size:2em;margin:0 0 8px;line-height:1.1}h2{font-size:1.35em;margin:0 0 6px}
+section{margin-bottom:38px}.note{color:var(--mut);font-size:.85em;margin:4px 0;max-width:62em}.sn{color:var(--mut);font-size:.9em;margin:0 0 14px;max-width:62em}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.eyebrow{font-size:.75em;letter-spacing:1.5px;text-transform:uppercase;color:var(--mut);margin:0 0 6px}
+.lead{font-size:1.12em;margin:0 0 8px}
+.legend-top{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:16px 0 0;font-size:.85em}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:.15em .65em;border-radius:999px;font-size:.75em;font-weight:600;white-space:nowrap}
+.tag.real{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.tag.sim{background:var(--simbg);color:var(--sim);border:1px dashed var(--sim)}
+.tag.part{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+.sec-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:6px}
+.need{font-size:.8em;color:var(--sim);margin:-4px 0 12px}
+.need b{font-weight:600}
+.period{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;font-size:.85em}
+.period button{font:inherit;min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+.period button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.period button:focus-visible,.chips button:focus-visible{outline:2px solid var(--sim);outline-offset:2px}
+</style>
+<header>
+  <p class="eyebrow">BRUM — Comercial · maqueta con ejemplos</p>
+  <h1>Pulso Comercial, completo</h1>
+  <p class="lead">Así debería verse la pestaña Comercial con todos los datos que pidió Brum. Lo que hoy ya se publica está marcado como real; lo demás está simulado y dice qué falta para que sea real.</p>
+  <p class="note"><a href="../comercial.html">← Volver a la pestaña Comercial con los datos del día</a></p>
+  <p class="note">Mes: <b>diciembre</b>, datos al 08/12. Los números reales son del tablero publicado el 09/12; los simulados son de ejemplo, para ver la forma.</p>
+  <div class="legend-top">
+    <span class="tag real">Dato real</span><span>ya está en el tablero publicado</span>
+    <span class="tag part">En parte</span><span>hay datos reales, falta completarlo</span>
+    <span class="tag sim">Simulado</span><span>ejemplo: falta la fuente que se indica en violeta</span>
+  </div>
+  <div class="period" role="group" aria-label="Período (simulado)">
+    <span class="tag sim">Simulado</span>
+    <span>Período:</span>
+    <button type="button" aria-pressed="true" data-p="mes">Mes en curso</button>
+    <button type="button" aria-pressed="false" data-p="sem">Últimos 7 días</button>
+    <button type="button" aria-pressed="false" data-p="rango">Elegir rango</button>
+    <span>Comparar con:</span>
+    <button type="button" aria-pressed="true" data-c="ant">Período anterior</button>
+    <button type="button" aria-pressed="false" data-c="mes">Mismo período del mes pasado</button>
+  </div>
+</header>
+
+<style>
+.signals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16.5em),1fr));gap:14px}
+.sig{background:var(--pan);border:1px solid var(--line);border-left-width:4px;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;position:relative}
+.sig.ok{border-left-color:var(--ok)}.sig.warn{border-left-color:var(--warn)}.sig.bad{border-left-color:var(--bad)}.sig.na{border-left-style:dashed}
+.sig.simu{background:var(--simbg);border-color:color-mix(in srgb,var(--sim) 35%,transparent)}
+.sig-h{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.sig-t{font-size:.85em;font-weight:600}
+.badge{display:inline-block;padding:.12em .55em;border-radius:999px;font-size:.72em;font-weight:600;white-space:nowrap}
+.badge.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.badge.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.badge.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}.badge.na{background:var(--line);color:var(--mut)}
+.sig-v{font-family:var(--serif);font-size:clamp(1.7em,4vw,2.2em);line-height:1.1;font-variant-numeric:tabular-nums}.sig-u{font-family:var(--sans);font-size:.42em;color:var(--mut)}
+.sig-d{font-size:.85em}.sig-c{font-size:.78em;color:var(--mut);border-top:1px solid var(--line);padding-top:6px}
+.sig .tag{align-self:flex-start}
+</style>
+<section id="senales">
+  <div class="sec-head"><h2>Cómo viene lo comercial</h2></div>
+  <p class="sn">Las seis preguntas del mes, con semáforo. Tres ya salen solas todos los días; las otras tres necesitan un dato de Brum o del CRM.</p>
+  <div class="signals" id="sigs"></div>
+</section>
+
+<style>
+.track-wrap{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:16px}
+.fig{position:relative;height:220px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:14px;margin-top:14px}
+.goal{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.goal .row{display:flex;justify-content:space-between;gap:10px;font-size:.9em;margin-bottom:8px}
+.bar{position:relative;height:10px;border-radius:999px;background:var(--line)}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+.bar .mk{position:absolute;top:-4px;width:2px;height:18px;background:var(--fg)}
+.small{font-size:.8em;color:var(--mut);margin-top:6px}
+</style>
+<section id="ritmo">
+  <div class="sec-head"><h2>Leads del mes: concesionarios y terminales</h2><span class="tag part">En parte</span></div>
+  <p class="need">Real: leads, objetivo y ritmo del Excel. Simulado: la división entre concesionarios y terminales y la forma diaria de la curva. <b>Falta:</b> que el CRM marque qué leads son de terminal (BYD terminal y las que vengan) y que el Excel o el CRM tengan el objetivo de terminales.</p>
+  <div class="track-wrap">
+    <div class="fig"><svg id="curva" role="img" aria-label="Leads acumulados contra el ritmo necesario"></svg></div>
+    <p class="small">Línea llena: leads acumulados por día. Línea punteada: ritmo necesario para llegar a 1.255 el 31/12. Hoy entran 27 por día y harían falta 45.</p>
+  </div>
+  <div class="split" id="split"></div>
+</section>
+
+<style>
+table.t{width:100%;border-collapse:collapse;font-size:.88em;font-variant-numeric:tabular-nums}
+table.t th,table.t td{text-align:left;padding:8px 9px;border-bottom:1px solid var(--line)}
+table.t th{color:var(--mut);font-weight:600;font-size:.74em;text-transform:uppercase;letter-spacing:.4px;vertical-align:bottom}
+table.t td.n,table.t th.n{text-align:right;white-space:nowrap}table.t td.s{font-weight:600}table.t td:first-child{min-width:11em}
+table.t tr.tot td{background:var(--pan);font-weight:600}
+td.sim,th.sim{background:var(--simbg)}
+.pct{display:inline-block;min-width:3.2em}
+.mini{display:inline-block;height:8px;border-radius:4px;background:var(--fg);vertical-align:middle;margin-left:6px;opacity:.75}
+@media(max-width:600px){table.t{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9.5em;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:9em;margin-inline-start:-9.5em;color:var(--mut);font-size:.85em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<section id="canales">
+  <div class="sec-head"><h2>Del lead a la venta, por canal</h2><span class="tag part">En parte</span></div>
+  <p class="need">Real: leads del mes por canal (Excel). Simulado: contactados, en negociación, ventas, conversión y días a la venta. <b>Falta:</b> que el CRM guarde de dónde viene cada lead (canal y campaña) y que el concesionario cargue el estado y la fecha de venta.</p>
+  <div class="scroll"><table class="t stack" id="tcan"></table></div>
+  <p class="small">Columnas violetas: simuladas. Así se ve qué canal trae leads que terminan en venta, no solo cuál trae más leads. El costo por venta de cada canal ya está en la pestaña Pauta.</p>
+</section>
+
+<section id="atencion">
+  <div class="sec-head"><h2>¿A quiénes atendió un asesor?</h2><span class="tag part">En parte</span></div>
+  <p class="need">Real: charlas, WhatsApp y contactos por intención de compra (panel de Smart Chatting, 02/12 al 08/12). Simulado: resueltas por la IA y tiempo hasta el primer contacto. <b>Falta:</b> que Smart Chatting defina qué es una consulta "resuelta por la IA" y registre la hora del primer mensaje del asesor.</p>
+  <div class="scroll"><table class="t stack" id="tat"></table></div>
+</section>
+
+<style>
+.funnel{display:flex;flex-direction:column;gap:6px;background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:16px}
+.fs{display:grid;grid-template-columns:12em 1fr 13em;gap:10px;align-items:center;font-size:.88em}
+.fs .b{height:26px;border-radius:5px;background:var(--fg);opacity:.85;transition:width .4s}
+.fs.simu .b{background:var(--sim);opacity:.55}
+.fs .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.fs .v small{color:var(--mut);display:inline-block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.chips button{font:inherit;font-size:.85em;min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--sim);color:var(--bg);border-color:var(--sim)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13em),1fr));gap:12px;margin-top:14px}
+.k{background:var(--simbg);border:1px dashed color-mix(in srgb,var(--sim) 45%,transparent);border-radius:10px;padding:12px 14px}
+.k .l{font-size:.8em;color:var(--mut)}.k .v{font-family:var(--serif);font-size:1.7em;line-height:1.15;font-variant-numeric:tabular-nums}.k .d{font-size:.78em;color:var(--mut)}
+@media(max-width:600px){.fs .v{white-space:normal}.fs{grid-template-columns:1fr 8.5em}.fs .b{grid-column:1/-1;grid-row:2}}
+</style>
+<section id="sitio">
+  <div class="sec-head"><h2>¿Dónde se cae la gente en el sitio?</h2><span class="tag part">En parte</span></div>
+  <p class="need">Real: charlas, tocaron el botón de WhatsApp y escribieron (panel). Simulado: sesiones, uso del recomendador y del catálogo, y el filtro por origen. <b>Falta:</b> conectar GA4 al tablero (MOW) y que el CRM guarde el origen de cada charla (Smart Chatting).</p>
+  <div class="chips" role="group" aria-label="Origen del tráfico (simulado)" id="orig"></div>
+  <p class="small" style="margin:0 0 8px">Última semana, 02/12 al 08/12.</p><div class="funnel" id="fun"></div>
+  <p class="small">Barras oscuras: dato real del panel. Barras violetas: simuladas. El filtro por origen es lo que pidió Brum para ver Orgánico, Google y Meta por separado.</p>
+  <div class="cards" id="ksit"></div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:14px}
+.box{background:var(--simbg);border:1px dashed color-mix(in srgb,var(--sim) 45%,transparent);border-radius:10px;padding:14px 16px}
+.box h3{font-size:.8em;text-transform:uppercase;letter-spacing:.4px;color:var(--mut);margin:0 0 10px;font-weight:600}
+.hr{display:grid;grid-template-columns:minmax(0,11em) 1fr 4.5em;gap:8px;align-items:center;font-size:.85em;margin-bottom:7px}
+.hr .lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hr .tr{height:10px;border-radius:999px;background:var(--line);position:relative}
+.hr .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--sim)}.hr .vv{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<section id="recomendador">
+  <div class="sec-head"><h2>Recomendador, botones y búsquedas</h2><span class="tag sim">Simulado</span></div>
+  <p class="need"><b>Falta:</b> un evento por cada pregunta del recomendador y por cada botón (Smart Chatting), las búsquedas por marca y modelo (GA4 o Smart Chatting) y la conexión de GA4 y Clarity al tablero (MOW).</p>
+  <div class="two">
+    <div class="box"><h3>En qué pregunta abandona el recomendador</h3><div id="aband"></div></div>
+    <div class="box"><h3>Botones más usados</h3><div id="botones"></div></div>
+    <div class="box"><h3>Marcas más buscadas y sus leads</h3><div id="marcas"></div></div>
+    <div class="box"><h3>Modelos más buscados</h3><div id="modelos"></div></div>
+  </div>
+</section>
+
+<style>
+.hist{display:flex;align-items:flex-end;gap:8px;height:150px;margin-top:6px}
+.hist div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;font-size:.72em}
+.hist b{display:block;width:100%;background:var(--sim);border-radius:4px 4px 0 0;opacity:.7}.hist span{color:var(--mut);white-space:nowrap}
+</style>
+<section id="calidad">
+  <div class="sec-head"><h2>Calidad de los leads y ciclo de venta</h2><span class="tag sim">Simulado</span></div>
+  <p class="need"><b>Falta:</b> que el CRM marque leads inválidos y duplicados y guarde la fecha de venta (Smart Chatting y concesionarios); valor de venta para el retorno de la inversión (Brum); medir NPS (próxima etapa).</p>
+  <div class="two">
+    <div class="box"><h3>Días entre el lead y la compra</h3><div class="hist" id="ciclo"></div><p class="small">La mitad de las ventas cierra dentro de los 21 días.</p></div>
+    <div class="cards" style="margin-top:0" id="kcal"></div>
+  </div>
+</section>
+
+<style>
+.cbar{display:grid;grid-template-columns:minmax(0,13em) 1fr 11.5em;gap:10px;align-items:center;margin-bottom:7px;font-size:.85em}
+.cbar .lb{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cbar .vv{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cbar .tr{position:relative;height:10px;border-radius:999px;background:var(--line)}.cbar .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+.cbar .tr .mk{position:absolute;left:66.67%;top:-4px;width:2px;height:18px;background:var(--fg)}
+@media(max-width:600px){.cbar{grid-template-columns:minmax(0,1fr) 10.5em}.cbar .tr{grid-column:1/-1;grid-row:2}}
+</style>
+<section id="concesionarios">
+  <div class="sec-head"><h2>Concesionarios: leads y ventas contra objetivo</h2><span class="tag part">En parte</span></div>
+  <p class="need">Real: leads contra objetivo de cada concesionario (Excel, ejemplo con el cierre de noviembre). Simulado: la columna de leads contactados por el concesionario. <b>Falta:</b> que el concesionario marque en el CRM si contactó al lead, y la lista de concesionarios prioritarios para sumar sus ventas contra el objetivo de 3.</p>
+  <div class="track-wrap" id="conc"></div>
+  <p class="small">La línea marca el 100% del objetivo. Verde: llega. Amarillo: entre 60% y 99%. Rojo: menos de 60%.</p>
+</section>
+
+<section id="nutricion">
+  <div class="sec-head"><h2>Leads para nutrir</h2><span class="tag real">Dato real</span></div>
+  <div class="cards">
+    <div class="k" style="background:var(--pan);border:1px solid var(--line)"><div class="l">Compran en 1 mes o más</div><div class="v">699</div><div class="d">48% de 1.449 charlas · 11/11 al 08/12</div></div>
+    <div class="k"><div class="l">Volvieron y escribieron <span class="tag sim">Simulado</span></div><div class="v">38</div><div class="d">5% de los nutridos pasó a WhatsApp en el mes. Falta la campaña de nutrición y su registro en el CRM.</div></div>
+  </div>
+</section>
+
+<style>
+.ask{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:6px 16px}
+.ask h3{font-family:var(--serif);font-weight:400;font-size:1.1em;margin:14px 0 6px}
+.ask ul{margin:0 0 10px;padding-left:1.2em}.ask li{margin-bottom:5px;font-size:.92em}
+footer{color:var(--mut);font-size:.8em;margin-top:24px}
+</style>
+<section id="pedidos">
+  <h2>Qué hace falta para que todo esto sea real</h2>
+  <p class="sn">El resumen para la reunión: quién aporta cada dato. Con lo de Smart Chatting se destraba la mayor parte de lo simulado.</p>
+  <div class="ask">
+    <h3>Smart Chatting</h3>
+    <ul>
+      <li>Guardar de dónde viene cada lead y cada charla: canal, campaña y anuncio (UTM), además del punto de entrada que ya existe.</li>
+      <li>Marcar los leads de terminal y los inválidos o duplicados.</li>
+      <li>Estado del lead en el concesionario (contactado, en negociación, vendido, perdido) y fecha de venta.</li>
+      <li>Un evento por pregunta del recomendador y por botón; las búsquedas por marca y modelo.</li>
+      <li>Definir qué es una consulta resuelta por la IA y registrar la hora del primer contacto del asesor.</li>
+    </ul>
+    <h3>Brum</h3>
+    <ul>
+      <li>Costo por venta aceptable (el objetivo de ventas de diciembre ya está: 60, 3 por concesionario prioritario).</li><li>La lista de concesionarios prioritarios, para medir las ventas de cada uno contra su objetivo.</li>
+      <li>Objetivo de leads de terminales.</li>
+      <li>Valor de cada venta para Brum, para calcular el retorno de la inversión.</li>
+      <li>Quién carga el estado de venta: el concesionario o el equipo de Brum.</li>
+    </ul>
+    <h3>MOW</h3>
+    <ul>
+      <li>Conectar GA4 y Clarity al tablero (gratis, se actualiza solo todos los días).</li>
+      <li>Sumar cada dato nuevo apenas esté en el CRM, sin carga manual.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>Maqueta de la pestaña Comercial · MOW Digital · los datos simulados son ejemplos y no deben usarse para decidir.</footer>
+</div>
+
+<script>
+{
+const fmt=n=>n==null?'—':Math.round(n).toLocaleString('es-AR');
+const pc=(a,b)=>b?Math.round(a/b*100)+'%':'—';
+const $=id=>document.getElementById(id);
+
+// Señales
+const sigs=[
+ {t:'¿Llegamos al objetivo de leads?',e:'bad',lab:'No cumple',v:'67%',u:'proyectado',d:'217 leads al 08/12, 841 proyectados, objetivo 1.255',c:'Harían falta 45 leads por día; hoy entran 27',tag:'real'},
+ {t:'¿Atendemos a los que quieren comprar?',e:'warn',lab:'Atención',v:'41%',u:'escribió a un asesor',d:'66 de 161 compradores inmediatos (02/12 al 08/12)',c:'Semana anterior: 42% · 53 tocaron el botón y no escribieron',tag:'real'},
+ {t:'¿Vendemos lo que esperábamos?',e:'warn',lab:'Atención',v:'12',u:'ventas de 60',d:'20% del objetivo al día 8 de 31 (a esta altura el ritmo pide 26%)',c:'Objetivo: 3 ventas por cada concesionario prioritario',tag:'real'},
+ {t:'¿Cuánto nos cuesta cada venta?',e:'na',lab:'Sin meta',v:'$589.513',u:'por venta de pauta · noviembre',d:'$10.611.243 ÷ 18 ventas de pauta. Sumando las orgánicas: $505.297 (21 ventas)',c:'Falta que Brum defina cuánto es un costo por venta aceptable',tag:'part'},
+ {t:'¿Qué canal pago convierte más a venta?',e:'na',lab:'Sin meta',v:'Google Ads',u:'3,8% lead a venta',d:'Oportunidades: 3,2% · Formulario Meta: 1,6%',c:'Falta el origen de cada lead y el estado de venta en el CRM',tag:'sim'},
+ {t:'¿Cuánto tardan en comprar?',e:'na',lab:'Sin meta',v:'21 días',u:'mediana del lead a la venta',d:'La mitad de las ventas cierra dentro de las tres semanas',c:'Falta la fecha de venta en el CRM',tag:'sim'}];
+const tagTxt={real:'Dato real',part:'En parte',sim:'Simulado'};
+$('sigs').innerHTML=sigs.map(s=>`<div class="sig ${s.e}${s.tag==='sim'?' simu':''}"><div class="sig-h"><span class="sig-t">${s.t}</span><span class="badge ${s.e}">${s.lab}</span></div><div class="sig-v">${s.v} <span class="sig-u">${s.u}</span></div><div class="sig-d">${s.d}</div><div class="sig-c">${s.c}</div><span class="tag ${s.tag}">${tagTxt[s.tag]}</span></div>`).join('');
+
+// Curva de leads
+const diarios=[24,31,29,22,18,33,28,32];let acc=0;const cum=diarios.map(d=>acc+=d);
+const s=$('curva');
+const draw=()=>{const W=s.clientWidth,H=s.clientHeight,p={l:40,r:14,t:10,b:24},n=31,max=1300;
+ const x=d=>p.l+(d/(n))*(W-p.l-p.r),y=v=>H-p.b-(v/max)*(H-p.t-p.b);
+ let g='';[0,400,800,1255].forEach(v=>{g+=`<line x1="${p.l}" x2="${W-p.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${p.l-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--mut)">${fmt(v)}</text>`});
+ const pts=cum.map((v,i)=>`${x(i+1)},${y(v)}`).join(' ');
+ const need=`${x(8)},${y(217)} ${x(31)},${y(1255)}`;
+ const proj=`${x(8)},${y(217)} ${x(31)},${y(841)}`;
+ g+=`<polyline points="${need}" fill="none" stroke="var(--bad)" stroke-width="2" stroke-dasharray="5 5"/>`;
+ g+=`<polyline points="${proj}" fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="2 4"/>`;
+ g+=`<polyline points="${x(0)},${y(0)} ${pts}" fill="none" stroke="var(--fg)" stroke-width="2.5"/>`;
+ g+=`<circle cx="${x(8)}" cy="${y(217)}" r="4" fill="var(--fg)"/>`;
+ if(W>520){g+=`<text x="${x(31)-4}" y="${y(1255)-6}" text-anchor="end" font-size="11" fill="var(--bad)">objetivo 1.255</text><text x="${x(31)-4}" y="${y(841)+14}" text-anchor="end" font-size="11" fill="var(--mut)">proyección 841</text>`}
+ [1,8,15,22,31].forEach(d=>g+=`<text x="${x(d)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--mut)">${d}/12</text>`);
+ s.innerHTML=g;};
+const ro=new ResizeObserver(draw);ro.observe(s);
+
+$('split').innerHTML=[
+ {n:'Concesionarios',l:189,o:1255,p:733},{n:'Terminales (BYD y otras)',l:28,o:250,p:108}
+].map(r=>{const w=Math.min(r.p/r.o,1.5)/1.5*100;const c=r.p/r.o>=1?'var(--ok)':r.p/r.o>=.8?'var(--warn)':'var(--bad)';
+ return `<div class="goal"><div class="row"><b>${r.n}</b><span>${fmt(r.l)} leads · proyectan ${pc(r.p,r.o)}</span></div><div class="bar"><i style="width:${w}%;background:${c}"></i><span class="mk" style="left:66.67%"></span></div><p class="small">Objetivo ${fmt(r.o)} · proyección ${fmt(r.p)} <span class="tag sim">Simulado</span></p></div>`}).join('');
+
+// Canales
+const can=[
+ {c:'Formulario Meta',l:126,ct:98,ng:31,v:2,d:24},{c:'Meta Oportunidades',l:31,ct:27,ng:9,v:1,d:18},
+ {c:'Google Ads',l:26,ct:23,ng:8,v:1,d:16},{c:'WhatsApp filtrado',l:0,ct:0,ng:0,v:0,d:null},
+ {c:'Orgánico (Google y redes)',l:10,ct:9,ng:3,v:0,d:null},{c:'Directo y referidos',l:24,ct:22,ng:9,v:3,d:12}];
+const T=can.reduce((a,r)=>({l:a.l+r.l,ct:a.ct+r.ct,ng:a.ng+r.ng,v:a.v+r.v}),{l:0,ct:0,ng:0,v:0});
+$('tcan').innerHTML=`<thead><tr><th>Canal</th><th class="n">Leads</th><th class="n sim">Contactados</th><th class="n sim">En negociación</th><th class="n sim">Vendidos</th><th class="n sim">Lead a venta</th><th class="n sim">Días a la venta</th></tr></thead><tbody>`+
+ can.map(r=>`<tr><td class="s">${r.c}</td><td class="n">${fmt(r.l)}</td><td class="n sim">${fmt(r.ct)}</td><td class="n sim">${fmt(r.ng)}</td><td class="n sim">${fmt(r.v)}</td><td class="n sim">${r.l?(r.v/r.l*100).toFixed(1).replace('.',',')+'%':'—'}</td><td class="n sim">${r.d??'—'}</td></tr>`).join('')+
+ `<tr class="tot"><td>Total</td><td class="n">${fmt(T.l)}</td><td class="n sim">${fmt(T.ct)}</td><td class="n sim">${fmt(T.ng)}</td><td class="n sim">${fmt(T.v)}</td><td class="n sim">${(T.v/T.l*100).toFixed(1).replace('.',',')}%</td><td class="n sim">19</td></tr></tbody>`;
+
+// Atención
+const at=[['★★★ Compra en menos de 30 días',161,66,53,42,38,'2 h'],['★★ Entre 1 y 3 meses',93,27,15,51,41,'5 h'],['★ 4 meses o más',90,10,50,30,52,'9 h'],['— Todavía no lo dijo',63,0,0,63,29,'—']];
+const tA=at.reduce((a,r)=>[0,r[1]+a[1],r[2]+a[2],r[3]+a[3],r[4]+a[4],r[5]+a[5]],[0,0,0,0,0,0]);
+$('tat').innerHTML=`<thead><tr><th>Intención de compra</th><th class="n">Charlas</th><th class="n">Escribieron</th><th class="n">Tocaron, no escribieron</th><th class="n">Sin contactar</th><th class="n">% que escribió</th><th class="n sim">Resolvió la IA</th><th class="n sim">1er contacto</th></tr></thead><tbody>`+
+ at.map(r=>`<tr><td class="s">${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td class="n">${r[4]}</td><td class="n s">${pc(r[2],r[1])}</td><td class="n sim">${r[5]}</td><td class="n sim">${r[6]}</td></tr>`).join('')+
+ `<tr class="tot"><td>Total</td><td class="n">${tA[1]}</td><td class="n">${tA[2]}</td><td class="n">${tA[3]}</td><td class="n">${tA[4]}</td><td class="n">${pc(tA[2],tA[1])}</td><td class="n sim">${tA[5]} (39%)</td><td class="n sim">4 h</td></tr></tbody>`;
+
+// Embudo del sitio con filtro por origen (simulado)
+const orig={todos:1,google:.22,meta:.48,organico:.3};
+const steps=[['Sesiones en el sitio',5260,1],['Usaron recomendador o catálogo',1840,1],['Charlas con la IA',407,0],['Tocaron el botón de WhatsApp',221,0],['Escribieron por WhatsApp',103,0]];
+const ol={todos:'Todos',google:'Google',meta:'Meta',organico:'Orgánico y directo'};
+let cur='todos';
+const renderF=()=>{const f=orig[cur],top=steps[0][1]*f;
+ $('fun').innerHTML=steps.map((st,i)=>{const v=st[1]*f,w=Math.max(v/top*100,2),prev=i?steps[i-1][1]*f:null,simu=st[2]||cur!=='todos';
+  return `<div class="fs${simu?' simu':''}"><span>${st[0]}</span><div class="b" style="width:${w}%"></div><span class="v">${fmt(v)} <small>${prev?pc(v,prev)+' del paso anterior':''}</small></span></div>`}).join('');
+ $('orig').innerHTML=Object.keys(ol).map(k=>`<button type="button" data-o="${k}" aria-pressed="${k===cur}">${ol[k]}</button>`).join('')+' <span class="tag sim">Simulado</span>';};
+renderF();
+$('orig').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.o;renderF();});
+
+$('ksit').innerHTML=[['Tiempo promedio en el sitio','2 min 40 s','+12% contra el período anterior'],['Llegan al 75% de la página','38%','de las sesiones en celular'],['Conversión celular / computadora','1,8% / 3,1%','de sesión a lead'],['Visitantes nuevos','82%','18% vuelve en el mes'],['Reproducciones de video','640','de 105 videos publicados'],['Errores en la página','3,1%','de las sesiones (Clarity)']].map(k=>`<div class="k"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
+
+// Barras simuladas
+const hbars=(id,rows,suf='')=>{const m=Math.max(...rows.map(r=>r[1]));$(id).innerHTML=rows.map(r=>`<div class="hr"><span class="lb" title="${r[0]}">${r[0]}</span><div class="tr"><i style="width:${r[1]/m*100}%"></i></div><span class="vv">${r[2]??fmt(r[1])+suf}</span></div>`).join('')};
+hbars('aband',[['1. Para qué lo vas a usar',100,'100%'],['2. Presupuesto',82,'82%'],['3. Cuántas personas',71,'71%'],['4. Caja manual o automática',66,'66%'],['5. Combustible',58,'58%'],['6. Plazo de compra',55,'55%'],['Vio el resultado',49,'49%']]);
+hbars('botones',[['Consultar por WhatsApp',1840],['Ver ficha del modelo',1520],['Financiación',610],['Comparar',420],['Agendar prueba de manejo',190],['Descargar ficha',120]]);
+hbars('marcas',[['Chery',980,'980 · 41 leads'],['Toyota',860,'860 · 38'],['BAIC',720,'720 · 26'],['BYD',690,'690 · 22'],['Peugeot',540,'540 · 19'],['GWM / Haval',470,'470 · 14']]);
+hbars('modelos',[['Chery Tiggo 4',410],['Toyota Yaris Cross',380],['BAIC BJ30',300],['BYD Dolphin Mini',290],['Peugeot 2008',230],['Haval Jolion',190]]);
+
+// Calidad y ciclo
+const ciclo=[['0-7',22],['8-14',27],['15-21',18],['22-30',14],['31-60',12],['60+',7]];const cm=Math.max(...ciclo.map(c=>c[1]));
+$('ciclo').innerHTML=ciclo.map(c=>`<div><span>${c[1]}%</span><b style="height:${c[1]/cm*100}%"></b><span>${c[0]} d</span></div>`).join('');
+$('kcal').innerHTML=[['Leads inválidos','4,1%','teléfono o mail que no responde'],['Leads duplicados','6,8%','misma persona por dos canales'],['Retorno de la inversión','3,4x','sobre el margen de cada venta'],['NPS','—','se suma cuando empiece la encuesta']].map(k=>`<div class="k"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
+
+// Concesionarios (real, cierre de noviembre)
+const con=[['Chery SVA',85,60],['Autogen',81,60],['Beta Automotores',189,140],['GWM AutoSmart',76,60],['Toyota Federico',75,60],['ITAL ROUEN S.A.',74,60],['LNG Olivieri',65,60],['Strianese Ford',16,15],['Grupo SVA',62,60],['BYD Autotian',54,60],['Toyota Olivieri',53,60],['Grupo SVA Citroen',48,60],['Ford Taraborelli',16,20],['Leapmotor SVA',46,60],['Chery Nave Motors',43,60],['Renault Lumiere',41,60],['Baic SVA',40,60],['Chery Zay',29,60],['Baic Nordelta',28,60],['MB Autos - Baic',27,60],['Baic Robayna',24,60],['Collins Automotores S.A',18,60],['GWM Devoto',12,60],['Nisscar',10,60]];
+$('conc').innerHTML=con.map(([n,l,o])=>{const p=l/o,c=p>=1?'var(--ok)':p>=.6?'var(--warn)':'var(--bad)',w=Math.max(Math.min(p,1.5)/1.5*100,1),cont=Math.round(l*(.55+((n.length*7)%30)/100));
+ return `<div class="cbar"><span class="lb" title="${n}">${n}</span><div class="tr"><i style="width:${w}%;background:${c}"></i><span class="mk"></span></div><span class="vv">${l}/${o} · ${Math.round(p*100)}% <span style="color:var(--sim)" title="Contactados por el concesionario (simulado)">· ${pc(cont,l)}</span></span></div>`}).join('')+'<p class="small">El porcentaje violeta de la derecha es la parte de los leads que el concesionario contactó: simulado.</p>';
+
+// Botones de período (solo muestran el estado)
+document.querySelector('.period').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.p?'p':'c';document.querySelectorAll(`.period button[data-${k}]`).forEach(x=>x.setAttribute('aria-pressed',x===b))});
+}
+</script>
+</body>
+</html>

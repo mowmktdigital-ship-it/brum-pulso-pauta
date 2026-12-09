@@ -237,6 +237,29 @@ def barras_concesionarios(filas):
 
 
 # ---------------------------------------------------------------- página
+PROXIMOS = [
+    ('Leads de concesionarios y de terminales', 'El objetivo del mes separado entre concesionarios y terminales (BYD y las que vengan), con su proyección.',
+     'Que el CRM marque qué leads son de terminal (Smart Chatting) y el objetivo de terminales (Brum).'),
+    ('Del lead a la venta, por canal', 'Para cada canal: leads, contactados, en negociación, vendidos, conversión y días hasta la venta.',
+     'Que el CRM guarde de dónde viene cada lead y el estado y la fecha de venta (Smart Chatting y concesionarios).'),
+    ('Atención: IA y primer contacto', 'Cuántas consultas resuelve la IA sin asesor y cuánto tarda el primer contacto de un asesor.',
+     'Definir qué es una consulta resuelta y registrar la hora del primer contacto (Smart Chatting).'),
+    ('Embudo del sitio por origen', 'De las sesiones a la charla, el botón de WhatsApp y el lead, filtrado por Google, Meta u orgánico. Permanencia, scroll, dispositivo, nuevos y recurrentes, videos.',
+     'Conectar GA4 y Clarity al tablero (MOW) y que el CRM guarde el origen de cada charla (Smart Chatting).'),
+    ('Recomendador, botones y búsquedas', 'En qué pregunta se va la gente del recomendador, qué botones se usan más y qué marcas y modelos se buscan.',
+     'Un evento por pregunta y por botón, y las búsquedas por marca y modelo (Smart Chatting).'),
+    ('Calidad de los leads y ciclo de venta', 'Leads inválidos y duplicados, días entre el lead y la compra, retorno de la inversión y NPS.',
+     'Marcar inválidos y duplicados y la fecha de venta (Smart Chatting); valor de cada venta (Brum); encuesta de NPS (próxima etapa).'),
+    ('Ventas de los concesionarios prioritarios', 'Las ventas de cada concesionario prioritario contra su objetivo de 3, y qué parte de sus leads contactó.',
+     'La lista de concesionarios prioritarios (Brum) y que el concesionario marque en el CRM si contactó al lead.'),
+]
+
+
+def proximos_html():
+    return ''.join(f'<div class="prox-card"><h3>{esc(t)}</h3><p>{esc(q)}</p><p class="falta">Falta: {esc(f)}</p></div>'
+                   for t, q, f in PROXIMOS)
+
+
 def construir(panel, excel, notas, ahora, objetivos=None):
     semanas_raw = [s for s in panel['semanas'] if s['charlas'] > 0]
     semanas = []
@@ -371,6 +394,7 @@ def construir(panel, excel, notas, ahora, objetivos=None):
         sin_obj_n=num(excel.get('sin_objetivo', {}).get('n')),
         sin_obj_leads=num(excel.get('sin_objetivo', {}).get('leads')),
         nutrir=num(nutrir4), nutrir_pct=pct(ratio(nutrir4, charlas4)), charlas4=num(charlas4), d4=d4,
+        proximos=proximos_html(),
         notas=notas_html or '<tr><td colspan="2" class="alert-empty">Sin cambios registrados.</td></tr>',
         con_origen=num(ult['con_origen']),
         truncado_note=('<p class="note warn-note">Alguna semana llegó al tope de 1.000 filas de la lista del panel: '
@@ -481,6 +505,12 @@ TEMPLATE = r"""<!doctype html>
   .kpi-value {{ font-family: var(--font-serif); font-size: 1.9em; font-variant-numeric: tabular-nums; line-height: 1.1; }}
   .kpi-sub {{ font-size: 0.8em; color: var(--color-fg-muted); }}
   .alert-empty {{ color: var(--color-fg-muted); font-size: 0.9em; font-style: italic; }}
+  .maqueta-link {{ display: inline-block; margin-top: 8px; font-size: 0.88em; font-weight: 600; }}
+  .prox {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(16em, 1fr)); gap: 14px; }}
+  .prox-card {{ border: 1px dashed var(--color-border-line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }}
+  .prox-card h3 {{ font-family: var(--font-serif); font-weight: 400; font-size: 1.05em; margin: 0; }}
+  .prox-card p {{ margin: 0; font-size: 0.85em; }}
+  .prox-card .falta {{ color: var(--color-fg-muted); font-size: 0.8em; border-top: 1px solid var(--color-border-line); padding-top: 6px; margin-top: auto; }}
 
   details.methodology {{ background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 10px; padding: 16px; }}
   details.methodology summary {{ cursor: pointer; font-weight: 600; }}
@@ -505,6 +535,7 @@ TEMPLATE = r"""<!doctype html>
       La inversión, el costo por lead y el costo por venta están en la pestaña Pauta.</p>
     <p class="note">Datos actualizados: <b>{generado}</b> · Excel al {excel_at} · panel al {panel_at}</p>
     {truncado_note}
+    <a class="maqueta-link" href="comercial/maqueta.html" target="_blank" rel="noopener">Ver cómo va a quedar esta pestaña con todos los datos (maqueta con ejemplos) →</a>
   </header>
 
   {alerta}
@@ -548,6 +579,12 @@ TEMPLATE = r"""<!doctype html>
         <span class="kpi-sub">Son personas que todavía no están para comprar. La propuesta es acompañarlas con contenido
         hasta que estén listas, y contactar a los leads 30 días después del hand off al concesionario para saber si compraron.</span></div>
     </div>
+  </section>
+
+  <section id="proximamente">
+    <h2>Lo que se suma a esta pestaña</h2>
+    <p class="section-note">Bloques que pidió Brum y que todavía no tienen datos. Cada uno se completa solo apenas llegue la fuente que se indica.</p>
+    <div class="prox">{proximos}</div>
   </section>
 
   <section id="notas">
