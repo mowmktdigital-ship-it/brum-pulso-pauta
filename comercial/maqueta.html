@@ -149,11 +149,32 @@ td.sim,th.sim{background:var(--simbg)}
 </style>
 <section id="sitio">
   <div class="sec-head"><h2>¿Dónde se cae la gente en el sitio?</h2><span class="tag part">En parte</span></div>
-  <p class="need">Real: charlas, tocaron el botón de WhatsApp y escribieron (panel). Simulado: sesiones, uso del recomendador y del catálogo, y el filtro por origen. <b>Falta:</b> conectar GA4 al tablero (MOW) y que el CRM guarde el origen de cada charla (Smart Chatting).</p>
+  <p class="need">Real: charlas, tocaron el botón de WhatsApp y escribieron (panel). Simulado: sesiones, uso del recomendador y del catálogo, y el filtro por origen. <b>Falta:</b> conectar GA4 al tablero (MOW), que el CRM guarde el origen de cada charla (Smart Chatting), limpiar la medición (marcar lead_whatsapp como evento clave y sacar el leadcollector_submit duplicado) y eventos propios del catálogo: vista de listado, uso de filtro, vista de ficha, interacción en la ficha y paso al recomendador desde la ficha (Smart Chatting).</p>
   <div class="chips" role="group" aria-label="Origen del tráfico (simulado)" id="orig"></div>
   <p class="small" style="margin:0 0 8px">Última semana, 02/12 al 08/12.</p><div class="funnel" id="fun"></div>
   <p class="small">Barras oscuras: dato real del panel. Barras violetas: simuladas. El filtro por origen es lo que pidió Brum para ver Orgánico, Google y Meta por separado.</p>
   <div class="cards" id="ksit"></div>
+</section>
+
+<style>
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));gap:10px 14px;background:var(--simbg);border:1px dashed color-mix(in srgb,var(--sim) 45%,transparent);border-radius:10px;padding:14px 16px}
+.calc label{display:flex;flex-direction:column;gap:4px;font-size:.82em;color:var(--mut)}
+.calc input{font:inherit;font-size:1.05rem;min-height:38px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-variant-numeric:tabular-nums}
+.calc input:focus-visible{outline:2px solid var(--sim);outline-offset:1px}
+</style>
+<section id="trafico">
+  <div class="sec-head"><h2>¿Cuánto tráfico hace falta para la meta de ventas?</h2><span class="tag sim">Simulado</span></div>
+  <p class="need">Real: el objetivo de 60 ventas de diciembre. Simulado: el resto de los valores de partida, que se pueden cambiar para probar escenarios. <b>Falta:</b> sesiones del mes por origen desde GA4 (MOW), la tasa de sesión a lead con la medición limpia (Smart Chatting), las ventas por origen del lead (CRM y concesionarios), el costo por sesión de cada plataforma (MOW, desde Ads) y la meta de tráfico orgánico (Brum).</p>
+  <div class="calc" id="calc">
+    <label>Meta de ventas del mes<input type="number" id="c-meta" value="60" min="1" step="1" inputmode="numeric"></label>
+    <label>Sesiones por mes, hoy<input type="number" id="c-ses" value="30000" min="0" step="1000" inputmode="numeric"></label>
+    <label>Orgánicas y directas (% de las sesiones)<input type="number" id="c-org" value="30" min="0" max="100" step="1" inputmode="decimal"></label>
+    <label>Sesión a lead (%)<input type="number" id="c-sl" value="1.9" min="0.1" step="0.1" inputmode="decimal"></label>
+    <label>Lead a venta (%)<input type="number" id="c-lv" value="3" min="0.1" step="0.1" inputmode="decimal"></label>
+    <label>Costo por sesión paga ($)<input type="number" id="c-cps" value="400" min="0" step="10" inputmode="decimal"></label>
+  </div>
+  <div class="cards" id="ktra" aria-live="polite"></div>
+  <p class="small">Cómo se calcula: sesiones necesarias = meta de ventas ÷ (sesión a lead × lead a venta). Las orgánicas se toman iguales a las de hoy, y el resto tiene que llegar por pauta. La última tarjeta muestra la otra palanca: mejorar el sitio baja el tráfico que hay que comprar.</p>
 </section>
 
 <style>
@@ -227,6 +248,9 @@ footer{color:var(--mut);font-size:.8em;margin-top:24px}
       <li>Marcar los leads de terminal y los inválidos o duplicados.</li>
       <li>Estado del lead en el concesionario (contactado, en negociación, vendido, perdido) y fecha de venta.</li>
       <li>Un evento por pregunta del recomendador y por botón; las búsquedas por marca y modelo.</li>
+      <li>Eventos del catálogo: vista de listado, uso de filtro, vista de ficha, interacción en la ficha y paso al recomendador desde la ficha.</li>
+      <li>Distinguir en el CRM si el lead vino de un formulario de Meta o del sitio, para comparar el costo por venta de cada uno.</li>
+      <li>Cerrar los problemas de medición: lead_whatsapp como evento clave en GA4 y el leadcollector_submit duplicado.</li>
       <li>Definir qué es una consulta resuelta por la IA y registrar la hora del primer contacto del asesor.</li>
     </ul>
     <h3>Brum</h3>
@@ -235,11 +259,13 @@ footer{color:var(--mut);font-size:.8em;margin-top:24px}
       <li>Objetivo de leads de terminales.</li>
       <li>Valor de cada venta para Brum, para calcular el retorno de la inversión.</li>
       <li>Quién carga el estado de venta: el concesionario o el equipo de Brum.</li>
+      <li>Cuánta inversión pasa de formularios al sitio y en qué plazo, y la meta de tráfico orgánico (SEO, contenido de Denari, redes).</li>
     </ul>
     <h3>MOW</h3>
     <ul>
       <li>Conectar GA4 y Clarity al tablero (gratis, se actualiza solo todos los días).</li>
       <li>Sumar cada dato nuevo apenas esté en el CRM, sin carga manual.</li>
+      <li>Traer el costo por sesión de Google Ads y Meta Ads para el cálculo del tráfico necesario.</li>
     </ul>
   </div>
 </section>
@@ -317,6 +343,21 @@ renderF();
 $('orig').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.o;renderF();});
 
 $('ksit').innerHTML=[['Tiempo promedio en el sitio','2 min 40 s','+12% contra el período anterior'],['Llegan al 75% de la página','38%','de las sesiones en celular'],['Conversión celular / computadora','1,8% / 3,1%','de sesión a lead'],['Visitantes nuevos','82%','18% vuelve en el mes'],['Reproducciones de video','640','de 105 videos publicados'],['Errores en la página','3,1%','de las sesiones (Clarity)']].map(k=>`<div class="k"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
+
+// Tráfico necesario para la meta (simulado)
+const calcTra=()=>{const g=id=>Math.max(parseFloat($(id).value)||0,0);
+ const meta=g('c-meta'),ses=g('c-ses'),org=Math.min(g('c-org'),100)/100,sl=g('c-sl')/100,lv=g('c-lv')/100,cps=g('c-cps');
+ const pf=v=>(Math.round(v*10)/10).toString().replace('.',',')+'%';
+ const hoyV=ses*sl*lv,nec=sl&&lv?meta/(sl*lv):null,orgS=ses*org,pagas=nec==null?null:Math.max(nec-orgS,0),pagHoy=ses-orgS;
+ const sl2=sl+0.01,nec2=lv?meta/(sl2*lv):null;
+ const k=[
+  ['Ventas que dan las sesiones de hoy',fmt(hoyV),`${fmt(ses)} sesiones × ${pf(sl*100)} a lead × ${pf(lv*100)} a venta`],
+  ['Sesiones necesarias para la meta',fmt(nec),nec&&ses?`${(nec/ses).toFixed(1).replace('.',',')} veces el tráfico de hoy`:'—'],
+  ['Sesiones pagas necesarias',fmt(pagas),`si las orgánicas se mantienen en ${fmt(orgS)} por mes`],
+  ['Inversión en pauta estimada','$'+fmt(pagas*cps),`hoy: ${fmt(pagHoy)} sesiones pagas × $${fmt(cps)} = $${fmt(pagHoy*cps)}`],
+  ['Si la tasa a lead sube 1 punto',fmt(nec2),`sesiones necesarias con ${pf(sl2*100)} de sesión a lead`]];
+ $('ktra').innerHTML=k.map(x=>`<div class="k"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="d">${x[2]}</div></div>`).join('');};
+calcTra();$('calc').addEventListener('input',calcTra);
 
 // Barras simuladas
 const hbars=(id,rows,suf='')=>{const m=Math.max(...rows.map(r=>r[1]));$(id).innerHTML=rows.map(r=>`<div class="hr"><span class="lb" title="${r[0]}">${r[0]}</span><div class="tr"><i style="width:${r[1]/m*100}%"></i></div><span class="vv">${r[2]??fmt(r[1])+suf}</span></div>`).join('')};
