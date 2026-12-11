@@ -1314,6 +1314,662 @@ def escribir_archivo(html_archivo, now, en_curso):
         json.dump({'en_curso': en_curso, 'cerrados': [m for m in meses if m != en_curso]}, f, ensure_ascii=False)
 
 
+# =====================================================================================
+# 11/12 (Agos): "Sitio web vs. formulario" (arriba de la pestaña Pauta) y vista "Sitio"
+# (pestaña nueva del tablero, se abre con pauta.html#sitio). Todo lo de acá es opcional:
+# si falta un archivo o algo falla, el bloque muestra "pendiente" y el resto del Pulso
+# se genera igual (render_traspaso_y_sitio nunca lanza excepciones).
+#
+# Definiciones acordadas con Agos:
+# - Sitio web = Google Ads + Meta Oportunidades + Remarketing + Tráfico al sitio.
+#   Afuera: Filtrado de Leads y Orgánicas (no pasan por el sitio) y Campañas 1, 2 y 3 (BYD terminal).
+# - Formulario = Meta Formulario Por Marca.
+# - Inversión, leads y ventas: Excel de Lu. Remarketing y Tráfico al sitio no están en el Excel:
+#   su inversión y sus visitas salen de Meta (meta_traffic.json / meta_prevmonth.json).
+# - Sesiones, rebote y leads por canal: planilla de Tomás (pestañas GA4 *).
+# - La venta se lee sobre el último mes cerrado (las del mes en curso se cargan con demora).
+# - Etapa actual del traspaso: ETAPA_ACTUAL (se cambia a mano cuando se avanza).
+# =====================================================================================
+
+ETAPA_ACTUAL = 0
+ETAPAS = [
+    ('0', 'Medir', 'Para pasar: cada lead del sitio con su origen y su venta visibles por canal'),
+    ('1', 'Limpiar', 'Para pasar: sin Audience Network en las campañas al sitio y CPL del sitio hasta 1,3 veces el de formulario'),
+    ('2', 'Primer tramo · 15%', 'Para pasar: costo por venta del sitio hasta 1,3 veces el de formulario y ventas totales sin caer'),
+    ('3', 'Segundo tramo · 30%', 'Para pasar: lo mismo que la etapa 2, dos meses seguidos'),
+    ('4', 'Sitio principal · 50% o más', 'El formulario queda como complemento'),
+]
+LIMITE_RATIO = 1.3
+REMARKETING_NAMES = ['Remarketing']
+TRAFICO_SITIO_NAMES = ['Tráfico al Sitio']
+META_SOURCES = {'fb', 'ig', 'an', 'wa', 'th', 'facebook', 'instagram', 'meta', '{{site_source_name}}',
+                'fb-sitelink', 'facebook-sitelink', 'ig-sitelink'}
+
+
+def _ts_val(x):
+    """amount_spent puede venir como {'value': '123'} o como número/texto."""
+    if isinstance(x, dict):
+        x = x.get('value')
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _ts_meta_por_campana(raw):
+    """[{name, amount_spent, link_click, landing_page_view}] -> {nombre: {gasto, clics, lpv}} (suma por nombre)."""
+    if isinstance(raw, dict):
+        raw = raw.get('ad_entities') or raw.get('data') or []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = []
+    out = {}
+    for r in raw or []:
+        n = (r.get('name') or '').strip()
+        d = out.setdefault(n, {'gasto': 0.0, 'clics': 0.0, 'lpv': 0.0})
+        d['gasto'] += _ts_val(r.get('amount_spent'))
+        d['clics'] += _ts_val(r.get('link_click'))
+        d['lpv'] += _ts_val(r.get('landing_page_view'))
+    return out
+
+
+def _ts_sum(camp, nombres=None, pred=None):
+    tot = {'gasto': 0.0, 'clics': 0.0, 'lpv': 0.0}
+    for n, d in camp.items():
+        if (nombres and n in nombres) or (pred and pred(n)):
+            for k in tot:
+                tot[k] += d[k]
+    return tot
+
+
+def _ts_tabla(values):
+    """Pestaña de Tomás -> lista de dicts por encabezado (minúsculas, sin acentos)."""
+    if not values or len(values) < 2:
+        return []
+    def norm(h):
+        h = str(h or '').strip().lower()
+        for a, b in (('á', 'a'), ('é', 'e'), ('í', 'i'), ('ó', 'o'), ('ú', 'u'), ('ñ', 'n')):
+            h = h.replace(a, b)
+        return h
+    head = [norm(h) for h in values[0]]
+    rows = []
+    for v in values[1:]:
+        if not v or not any(str(c).strip() for c in v):
+            continue
+        rows.append({head[i]: (v[i] if i < len(v) else '') for i in range(len(head))})
+    return rows
+
+
+def _ts_col(row, *claves):
+    for k in claves:
+        for h, v in row.items():
+            if h.startswith(k):
+                return v
+    return ''
+
+
+def _ts_mes(row):
+    return str(_ts_col(row, 'mes')).strip()[:6]
+
+
+def _ts_grupo(fuente, canal=''):
+    """Clasifica 'fuente / medio' (y el canal de GA4 si está) en los grupos del tablero."""
+    fm = str(fuente or '').strip().lower()
+    src, _, med = fm.partition(' / ')
+    canal = str(canal or '').strip().lower()
+    if 'unassigned' in fm or fm in ('(not set)', '(not set) / (not set)', '') and canal in ('unassigned', ''):
+        return 'sin'
+    if src == 'google' and med in ('cpc', 'ppc', 'paid'):
+        return 'google'
+    if src in META_SOURCES and (med.startswith('paid') or med in ('cpc', 'ppc')):
+        return 'an' if src == 'an' else 'meta'
+    if canal == 'organic search' or med == 'organic':
+        return 'org'
+    if canal == 'direct' or fm == '(direct) / (none)':
+        return 'dir'
+    if canal in ('organic social', 'organic shopping', 'organic video') or src in ('l.instagram.com', 'instagram.com', 'l.facebook.com', 'm.facebook.com', 'facebook.com', 'lm.facebook.com', 'ig') and med in ('referral', 'social'):
+        return 'redes'
+    if canal == 'ai assistant' or med == 'ai-assistant':
+        return 'ia'
+    if canal == 'unassigned':
+        return 'sin'
+    return 'otros'
+
+
+GRUPOS_CANAL = [('google', 'Google pago', 'w'), ('meta', 'Meta pago · Facebook, Instagram y WhatsApp', 'w'),
+                ('an', 'Meta pago · Audience Network', 'w'), ('org', 'Buscadores orgánicos', ''),
+                ('dir', 'Directo', ''), ('redes', 'Redes orgánicas', ''), ('ia', 'Asistentes de IA', ''),
+                ('sin', 'Sin asignar', 'u'), ('otros', 'Otros', '')]
+
+
+def _ts_canales_mes(canales, eventos, mes):
+    g = {k: {'ses': 0.0, 'eng': 0.0, 'users': 0.0, 'leads': 0.0} for k, _, _ in GRUPOS_CANAL}
+    for r in canales:
+        if _ts_mes(r) != mes:
+            continue
+        k = _ts_grupo(_ts_col(r, 'fuente'), _ts_col(r, 'canal'))
+        g[k]['ses'] += parse_num(r.get('sesiones')) or 0
+        g[k]['eng'] += parse_num(_ts_col(r, 'sesiones con')) or 0
+        g[k]['users'] += parse_num(_ts_col(r, 'usuarios')) or 0
+    for r in eventos:
+        if _ts_mes(r) != mes or str(_ts_col(r, 'evento')).strip() != 'brum_lead_crm':
+            continue
+        k = _ts_grupo(_ts_col(r, 'fuente'))
+        g[k]['leads'] += parse_num(_ts_col(r, 'cantidad')) or 0
+    return g
+
+
+def _ts_recorrido(eventos, mes):
+    """Pasos de Catálogo y Recomendador desde "GA4 Eventos". Si la pestaña trae la página del
+    evento, WhatsApp y lead se separan por camino (página /recomendador = recomendador);
+    si no, quedan pendientes. None = todavía no hay dato."""
+    ev = {}
+    con_pagina = False
+    for r in eventos:
+        if _ts_mes(r) != mes:
+            continue
+        n = str(_ts_col(r, 'evento')).strip()
+        p = str(_ts_col(r, 'pagina')).strip()
+        if p:
+            con_pagina = True
+        camino = 'rec' if p.startswith('/recomendador') else 'cat'
+        c = parse_num(_ts_col(r, 'cantidad')) or 0
+        ev[(n, None)] = ev.get((n, None), 0) + c
+        ev[(n, camino)] = ev.get((n, camino), 0) + c
+    def v(n, camino=None):
+        if camino and not con_pagina:
+            return None
+        return ev.get((n, camino)) if (n, None) in ev else None
+    wa = lambda c: (v('brum_whatsapp', c) or 0) + (v('brum_chat_whatsapp', c) or 0) if con_pagina and (('brum_whatsapp', None) in ev or ('brum_chat_whatsapp', None) in ev) else None
+    return {'verauto': v('brum_ver_auto'), 'chatini': v('brum_chat_inicio'),
+            'wacat': wa('cat'), 'warec': wa('rec'),
+            'leadcat': v('brum_lead_crm', 'cat'), 'leadrec': v('brum_lead_crm', 'rec')}
+
+
+def _ts_mes_ant(y, m):
+    return (y - 1, 12) if m == 1 else (y, m - 1)
+
+
+def render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, updated_at):
+    try:
+        return _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, updated_at)
+    except Exception as e:  # nunca romper el Pulso por este bloque
+        aviso = ('<section class="ts-wrap"><p class="note warn-note">El bloque "Sitio web vs. formulario" no se pudo '
+                 'armar hoy ({}). El resto del tablero está actualizado.</p></section>').format(esc(type(e).__name__))
+        return aviso, '<div id="vista-sitio">' + aviso + '</div>'
+
+
+def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, updated_at):
+    blocks = resumen_blocks(resumen_values)
+    y, m = now.year, now.month
+    yp, mp = _ts_mes_ant(y, m)
+    mes_cur, mes_prev = '%d%02d' % (y, m), '%d%02d' % (yp, mp)
+    total_xl = next((r for r in excel_values[4:] if r and r[0] == 'TOTAL'), None) or []
+
+    def xl(i):
+        return (parse_num(total_xl[i]) if i < len(total_xl) else None) or 0
+
+    def rs(mi, key, campo):
+        b = blocks.get(mi) or {}
+        return ((b.get(key) or {}).get(campo)) or 0
+
+    camp_cur = _ts_meta_por_campana(load_optional('meta_traffic.json', []))
+    camp_prev = _ts_meta_por_campana(load_optional('meta_prevmonth.json', []))
+    placement = load_optional('meta_placement.json', [])
+    canales = _ts_tabla(load_optional('ga4_canales.json', []))
+    eventos = _ts_tabla(load_optional('ga4_eventos.json', []))
+    paginas = _ts_tabla(load_optional('ga4_paginas.json', []))
+
+    def vista(cur):
+        mi = m - 1 if cur else mp - 1
+        camp = camp_cur if cur else camp_prev
+        mes = mes_cur if cur else mes_prev
+        if cur:
+            g_inv, g_leads, o_inv, o_leads, f_inv, f_leads = xl(21), xl(20), xl(28), xl(27), xl(35), xl(34)
+        else:
+            g_inv, g_leads = rs(mi, 'google ads', 'inv'), rs(mi, 'google ads', 'leads')
+            o_inv, o_leads = rs(mi, 'meta oportunidades', 'inv'), rs(mi, 'meta oportunidades', 'leads')
+            f_inv, f_leads = rs(mi, 'meta formulario', 'inv'), rs(mi, 'meta formulario', 'leads')
+        g_v, o_v, f_v = rs(mi, 'google ads', 'ventas'), rs(mi, 'meta oportunidades', 'ventas'), rs(mi, 'meta formulario', 'ventas')
+        rem = _ts_sum(camp, REMARKETING_NAMES)
+        tra = _ts_sum(camp, TRAFICO_SITIO_NAMES)
+        opo = _ts_sum(camp, pred=_es_oportunidades_real)
+        frm = _ts_sum(camp, FORMULARIO_NAMES)
+        gc = _ts_canales_mes(canales, eventos, mes)
+        ses_tot = sum(v['ses'] for v in gc.values())
+        ses_pauta = gc['google']['ses'] + gc['meta']['ses'] + gc['an']['ses']
+        web = {'inv': g_inv + o_inv + rem['gasto'] + tra['gasto'], 'leads': g_leads + o_leads, 'ventas': g_v + o_v,
+               'ses': ses_tot, 'pauta': ses_pauta}
+        form = {'inv': f_inv, 'leads': f_leads, 'ventas': f_v, 'clics': frm['clics']}
+        campanas = [['Google Ads', g_inv, gc['google']['ses'], g_leads, g_v, '']]
+        campanas.append(['Meta Oportunidades', o_inv, opo['lpv'], o_leads, o_v,
+                         'Incluye leads de Remarketing (en revisión con Lu)' if rem['gasto'] else ''])
+        if cur:
+            an = _ts_sum(_ts_meta_por_campana([r for r in (placement if isinstance(placement, list) else [])
+                                               if r.get('publisher_platform') == 'audience_network'
+                                               and _es_oportunidades_real(r.get('name') or '')]), pred=lambda n: True)
+            if an['gasto'] > 0:
+                campanas.append(['· de esto, Audience Network', an['gasto'], an['lpv'], None, None,
+                                 'Gasto y visitas de Meta: {} del gasto de la campaña'.format(pct(an['gasto'] / opo['gasto'] * 100 if opo['gasto'] else 0, 0))])
+        if rem['gasto']:
+            campanas.append(['Remarketing', rem['gasto'], rem['lpv'], None, None, 'Sus leads se cuentan en Oportunidades'])
+        if tra['gasto']:
+            campanas.append(['Tráfico al sitio', tra['gasto'], tra['lpv'], None, None, 'Objetivo visitas: sin leads registrados'])
+        canal_rows = [[lab, gc[k]['ses'], gc[k]['leads'], kind, gc[k]['eng']] for k, lab, kind in GRUPOS_CANAL if gc[k]['ses'] or gc[k]['leads']]
+        pg = {}
+        for r in paginas:
+            if _ts_mes(r) != mes:
+                continue
+            pg[str(_ts_col(r, 'pagina')).strip()] = (parse_num(_ts_col(r, 'usuarios')) or 0, parse_num(_ts_col(r, 'eventos')) or 0)
+        no_ficha = ('/marcas/', '/herramientas', '/notas', '/panel', '/videos', '/buscar', '/recomendador')
+        fichas = [(p, u) for p, (u, _) in pg.items() if p.count('/') == 2 and not p.startswith(no_ficha)]
+        top_ficha = max(fichas, key=lambda x: x[1]) if fichas else None
+        partes = [['Home', pg.get('/', (0, 0))[0]], ['Buscador del catálogo', pg.get('/buscar', (0, 0))[0]],
+                  ['Calculadora de patentamiento', pg.get('/herramientas/patentamiento', (0, 0))[0]],
+                  ['Recomendador IA', pg.get('/recomendador', (0, 0))[0]],
+                  ['Patente anual', pg.get('/herramientas/patente-anual', (0, 0))[0]]]
+        if top_ficha:
+            partes.append(['Ficha más vista: ' + top_ficha[0].strip('/').replace('/', ' ').replace('-', ' '), top_ficha[1]])
+        partes = [p for p in partes if p[1]]
+        partes.sort(key=lambda p: -p[1])
+        eng_tot = sum(v['eng'] for v in gc.values())
+        users_tot = sum(v['users'] for v in gc.values())
+        sin_origen = (gc['sin']['leads'], sum(v['leads'] for v in gc.values()))
+        nombre_mes = MESES[mi].capitalize()
+        if cur:
+            label = ('{} · cierre'.format(nombre_mes) if mes_cerrado else '{} · al {}'.format(nombre_mes, now.strftime('%d/%m')))
+        else:
+            label = '{} · mes cerrado'.format(nombre_mes)
+        return {'label': label, 'web': web, 'form': form, 'camp': campanas, 'canales': canal_rows,
+                'who': {'users': users_tot, 'ses': ses_tot, 'eng': eng_tot, 'parts': partes},
+                'rec': dict({'cat': pg.get('/buscar', (0, 0))[0], 'recu': pg.get('/recomendador', (0, 0))[0],
+                             'reck': pg.get('/recomendador', (0, 0))[1]}, **_ts_recorrido(eventos, mes)),
+                'sin_origen': sin_origen, 'cerrado': not cur}
+
+    V = {'cerrado': vista(False), 'curso': vista(True)}
+    # Eventos de calidad que devuelve el CRM (si la planilla de Tomás los trae)
+    calidad = [r for r in eventos if str(_ts_col(r, 'evento')).strip() in ('qualify_lead', 'close_convert_lead', 'purchase')]
+    calidad_n = sum(parse_num(_ts_col(r, 'cantidad')) or 0 for r in calidad)
+
+    def ratio(a, b):
+        return (a / b) if a and b else None
+
+    cur, prev = V['curso'], V['cerrado']
+    cpl_r = ratio(cur['web']['inv'] / cur['web']['leads'] if cur['web']['leads'] else None,
+                  cur['form']['inv'] / cur['form']['leads'] if cur['form']['leads'] else None)
+    cpv_r = ratio(prev['web']['inv'] / prev['web']['ventas'] if prev['web']['ventas'] else None,
+                  prev['form']['inv'] / prev['form']['ventas'] if prev['form']['ventas'] else None)
+    so_n, so_t = cur['sin_origen']
+    so_p = so_n / so_t * 100 if so_t else None
+
+    def estado_ratio(r):
+        if r is None:
+            return 'nd'
+        return 'ok' if r <= LIMITE_RATIO else ('warn' if r <= LIMITE_RATIO * 1.1 else 'bad')
+
+    def fx(r):
+        return (f'{r:.2f}'.replace('.', ',') + '×') if r is not None else '—'
+    gate = [
+        {'s': 'nd' if so_p is None else ('ok' if so_p < 10 else 'bad'), 't': 'Leads del sitio sin origen en GA4',
+         'd': ('{} de {} leads llegan como "(unassigned imported)" o "(not set)". Depende de Smart'.format(num(so_n), num(so_t))
+               if so_t else 'Sin datos de GA4 en la planilla de Tomás'),
+         'v': pct(so_p, 0) if so_p is not None else '—', 'o': 'objetivo: menos de 10%'},
+        {'s': 'ok' if calidad_n else ('bad' if any(str(_ts_col(r, 'evento')).strip() for r in eventos) else 'nd'),
+         't': 'El CRM devuelve a GA4 la calificación y la venta de cada lead',
+         'd': ('qualify_lead, close_convert_lead y purchase: {} registros. Depende de Smart'.format(num(calidad_n))),
+         'v': 'Sí' if calidad_n else 'No', 'o': 'objetivo: sí'},
+        {'s': 'nd', 't': 'Los leads de GA4 y los del Excel de Lu coinciden por canal',
+         'd': 'Se puede medir cuando los leads lleguen con su origen', 'v': '—', 'o': 'objetivo: menos de 15% de diferencia'},
+    ]
+    ahead = [
+        {'s': estado_ratio(cpl_r), 't': 'Costo por lead del sitio (etapa 1)',
+         'd': '{}: {} contra {} de formulario'.format(cur['label'], money(cur['web']['inv'] / cur['web']['leads'] if cur['web']['leads'] else None),
+                                                     money(cur['form']['inv'] / cur['form']['leads'] if cur['form']['leads'] else None)),
+         'v': fx(cpl_r), 'o': 'objetivo: hasta 1,3×'},
+        {'s': estado_ratio(cpv_r), 't': 'Costo por venta del sitio (etapa 2)',
+         'd': '{}: {} contra {}. Ventas del sitio: {}'.format(prev['label'], money(prev['web']['inv'] / prev['web']['ventas'] if prev['web']['ventas'] else None),
+                                                              money(prev['form']['inv'] / prev['form']['ventas'] if prev['form']['ventas'] else None), num(prev['web']['ventas'])),
+         'v': fx(cpv_r), 'o': 'objetivo: hasta 1,3×'},
+        {'s': 'info', 't': 'Leads del sitio contra formulario', 'd': 'Se espera que baje al pasar inversión al sitio: no frena el avance',
+         'v': pct(cur['web']['leads'] / cur['form']['leads'] * 100, 0) if cur['form']['leads'] else '—', 'o': cur['label']},
+    ]
+    def share(v):
+        t = v['web']['inv'] + v['form']['inv']
+        return v['web']['inv'] / t * 100 if t else None
+    # Evolución mes a mes (Resumen de Lu; Remarketing y Tráfico al sitio solo en los dos últimos meses)
+    evo = []
+    for k in range(3, -1, -1):
+        mi = (m - 1 - k) % 12
+        b = blocks.get(mi) or {}
+        gi, oi, fi = (b.get('google ads') or {}), (b.get('meta oportunidades') or {}), (b.get('meta formulario') or {})
+        if not fi.get('inv'):
+            continue
+        extra = 0
+        if k == 0:
+            extra = cur['web']['inv'] - (xl(21) + xl(28))
+        elif k == 1:
+            extra = prev['web']['inv'] - ((gi.get('inv') or 0) + (oi.get('inv') or 0))
+        winv = (gi.get('inv') or 0) + (oi.get('inv') or 0) + extra
+        wl = (gi.get('leads') or 0) + (oi.get('leads') or 0)
+        wv = (gi.get('ventas') or 0) + (oi.get('ventas') or 0)
+        evo.append({'mes': MESES[mi][:3].capitalize() + ('*' if k == 0 else ''),
+                    'fcpl': fi['inv'] / fi['leads'] if fi.get('leads') else None,
+                    'wcpl': winv / wl if wl else None,
+                    'fcpv': (fi['inv'] / fi['ventas']) if fi.get('ventas') and k > 0 else None,
+                    'wcpv': (winv / wv) if wv and k > 0 else None})
+    datos = {'V': V, 'gate': gate, 'ahead': ahead, 'etapas': ETAPAS, 'ahora': ETAPA_ACTUAL,
+             'share': [share(cur), share(prev)], 'evo': evo,
+             'curLabel': cur['label'], 'prevLabel': prev['label']}
+    js = json.dumps(datos, ensure_ascii=False).replace('</', '<\\/')
+    sitio_extra = _ts_sitio_extra(mes_cur, mes_prev)
+    traspaso = TS_CSS + TS_PAUTA_HTML + '<script>window.TS=' + js + ';</script>'
+    sitio = TS_SITIO_HTML.replace('<!--SITIO_EXTRA-->', sitio_extra).replace('<!--UPDATED-->', esc(updated_at)) + TS_JS
+    return traspaso, sitio
+
+
+def _ts_tabla_html(rows, cols, top=15, orden=None, filtro=None):
+    rows = [r for r in rows if not filtro or filtro(r)]
+    if orden:
+        rows.sort(key=lambda r: -(parse_num(_ts_col(r, orden)) or 0))
+    rows = rows[:top]
+    if not rows:
+        return ''
+    th = ''.join('<th>{}</th>'.format(esc(c[0])) for c in cols)
+    tr = ''.join('<tr>' + ''.join('<td>{}</td>'.format(esc(_ts_col(r, *c[1]))) for c in cols) + '</tr>' for r in rows)
+    return '<div class="dash-table-wrap"><table class="pulso-table"><thead><tr>{}</tr></thead><tbody>{}</tbody></table></div>'.format(th, tr)
+
+
+def _ts_sitio_extra(mes_cur, mes_prev):
+    """Bloques que se activan solos cuando Tomás carga las pestañas pedidas el 11/12."""
+    def bloque(titulo, que, cuerpo, pedido):
+        if cuerpo:
+            return '<section class="ts-sec"><h2>{}</h2><p class="section-note">{}</p>{}</section>'.format(titulo, que, cuerpo)
+        return ('<section class="ts-sec"><h2>{}</h2><div class="ts-pend"><b>Pendiente de datos.</b> {} '
+                '<span>Se completa cuando esté la pestaña "{}" en la planilla de Tomás.</span></div></section>').format(titulo, que, pedido)
+    def del_mes(nombre):
+        t = _ts_tabla(load_optional(nombre, []))
+        cur = [r for r in t if _ts_mes(r) == mes_cur]
+        return cur or [r for r in t if _ts_mes(r) == mes_prev]
+    busq = del_mes('ga4_busquedas.json')
+    autos = del_mes('ga4_autos.json')
+    reco = del_mes('ga4_recomendador.json')
+    lleg = del_mes('ga4_llegadas.json')
+    acc = del_mes('ga4_llegadas_acciones.json')
+    out = ''
+    out += bloque('Búsquedas sin resultados', 'Lo que la gente busca en el catálogo y no encuentra: modelos sin cargar, otras formas de escribirlos o categorías que faltan.',
+                  _ts_tabla_html(busq, [('Texto buscado', ('texto',)), ('Búsquedas', ('cantidad',)), ('Personas', ('usuarios',))],
+                                 orden='cantidad', filtro=lambda r: (parse_num(_ts_col(r, 'resultados')) or 0) == 0), 'GA4 Búsquedas')
+    out += bloque('Autos más vistos contra más consultados', 'Una ficha muy vista y poco consultada tiene un problema en la ficha; una poco vista y muy consultada conviene empujarla con pauta.',
+                  _ts_tabla_html(autos, [('Evento', ('evento',)), ('Marca', ('marca',)), ('Modelo', ('modelo',)), ('Cantidad', ('cantidad',)), ('Personas', ('usuarios',))],
+                                 top=25, orden='cantidad'), 'GA4 Autos')
+    out += bloque('Dónde se corta el recomendador', 'En qué respuesta abandona la gente la charla, cuántos dicen estar decididos y por qué piden hablar con una persona.',
+                  _ts_tabla_html(reco, [('Evento', ('evento',)), ('Turno', ('turno',)), ('Decidido', ('decidido',)), ('Motivo', ('motivo',)), ('Cantidad', ('cantidad',)), ('Personas', ('usuarios',))],
+                                 top=25, orden='cantidad'), 'GA4 Recomendador')
+    lleg_html = _ts_tabla_html(lleg, [('Página de llegada', ('pagina',)), ('Sesiones', ('sesiones',)), ('Con interacción', ('sesiones con',)), ('Eventos clave', ('eventos',))], orden='sesiones')
+    out += bloque('Por dónde entra la gente', 'Las páginas por las que llega la gente y cuántas visitas se quedan. Una página con muchas llegadas y poca interacción pierde gente apenas entra.',
+                  lleg_html, 'GA4 Llegadas')
+    out += bloque('Qué hicieron según por dónde entraron', 'Por ejemplo: de los que entraron por la calculadora de patentamiento, cuántos después vieron un auto o pasaron a WhatsApp.',
+                  _ts_tabla_html(acc, [('Página de llegada', ('pagina',)), ('Evento', ('nombre', 'evento')), ('Sesiones', ('sesiones',))], top=25, orden='sesiones'),
+                  'GA4 Llegadas y acciones')
+    return out
+
+
+TS_CSS = r"""<style>
+:root{--s-ok:#12a150;--s-warn:#f5b800;--s-bad:#e5203a;--s-info:#0a6cff;--s-nd:#111;--ts-web:#1f6f8b;--ts-form:#b8731f}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--s-nd:#ece9e2;--ts-web:#5fb3d1;--ts-form:#e0a24f}}
+:root[data-theme="dark"]{--s-nd:#ece9e2;--ts-web:#5fb3d1;--ts-form:#e0a24f}
+.ts-wrap{margin:8px 0 40px}
+.ts-sec{margin-bottom:36px}
+.ts-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 16px}
+.ts-seg{display:inline-flex;border:1px solid var(--color-border-line);border-radius:999px;padding:3px;background:var(--color-panel)}
+.ts-seg button{font:inherit;font-size:.9em;border:0;background:transparent;color:var(--color-fg-muted);padding:7px 14px;border-radius:999px;cursor:pointer;min-height:36px}
+.ts-seg button[aria-pressed="true"]{background:var(--color-fg);color:var(--color-bg)}
+.ts-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8em;color:var(--color-fg-muted)}
+.ts-legend span,.ts-key span{display:flex;align-items:center;gap:6px}
+.ts-sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+.ts-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ts-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:760px){.ts-g3,.ts-g2{grid-template-columns:minmax(0,1fr)}}
+.ts-vs{border:1px solid var(--color-border-line);border-radius:10px;padding:16px 18px;background:var(--color-bg)}
+.ts-vs.dark{background:var(--color-fg);color:var(--color-bg);border-color:var(--color-fg)}
+.ts-vs .lab{font-size:.82em;opacity:.75}
+.ts-vs .nums{font-family:var(--font-serif);font-size:1.75em;line-height:1.15;margin:6px 0 4px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ts-vs .nums small{font-family:var(--font-sans);font-size:.5em;opacity:.6}
+.ts-vs .w{color:var(--ts-web)}.ts-vs .f{color:var(--ts-form)}
+.ts-vs.dark .w{color:color-mix(in srgb,var(--ts-web) 55%,var(--color-bg))}.ts-vs.dark .f{color:color-mix(in srgb,var(--ts-form) 55%,var(--color-bg))}
+.ts-vs .say{font-size:.85em;opacity:.85}
+.ts-panel{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:10px;padding:18px}
+.ts-stepper{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+@media(max-width:760px){.ts-stepper{grid-template-columns:minmax(0,1fr)}}
+.ts-st{border:1px solid var(--color-border-line);border-radius:10px;padding:12px;background:var(--color-bg);position:relative}
+.ts-st .n{font-family:var(--font-serif);font-size:1.4em;line-height:1}
+.ts-st .nm{font-weight:600;font-size:.9em;margin:4px 0 6px}
+.ts-st .gate{font-size:.78em;color:var(--color-fg-muted);line-height:1.4}
+.ts-st.now{border:2px solid var(--s-info);background:color-mix(in srgb,var(--s-info) 6%,var(--color-bg))}
+.ts-st.now .n{color:var(--s-info)}
+.ts-st .here{position:absolute;top:10px;right:10px;font-size:.72em;font-weight:600;color:#fff;background:var(--s-info);border-radius:999px;padding:1px 8px}
+.ts-st.later{opacity:.6}
+.ts-gb{margin-top:16px}
+.ts-gb-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.ts-gb-head b{font-size:1em}
+.ts-count{font-family:var(--font-serif);font-size:1.2em}
+.ts-prog{display:flex;gap:6px;margin:10px 0 14px}.ts-prog span{flex:1;height:12px;border-radius:6px}
+.ts-conds{display:grid;gap:8px}
+.ts-cond{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-bg)}
+.ts-dot{width:14px;height:14px;border-radius:50%;flex:none;display:inline-block}
+.ts-ok{background:var(--s-ok)}.ts-bad{background:var(--s-bad)}.ts-warn{background:var(--s-warn)}.ts-info{background:var(--s-info)}.ts-nd{background:var(--s-nd)}
+.ts-cond b{font-weight:600}.ts-cond small{display:block;color:var(--color-fg-muted);font-size:.8em}
+.ts-cond .val{text-align:right;white-space:nowrap}.ts-cond .val b{display:block;font-family:var(--font-serif);font-size:1.2em;font-weight:400}
+.ts-key{display:flex;gap:14px;flex-wrap:wrap;font-size:.8em;color:var(--color-fg-muted);margin-top:10px}
+.ts-key .ts-dot{width:11px;height:11px}
+.ts-verdict{margin-top:14px;font-size:.92em;padding:10px 12px;border-left:4px solid var(--s-info);background:color-mix(in srgb,var(--s-info) 7%,transparent);border-radius:0 6px 6px 0}
+.ts-fun h3{display:flex;align-items:center;gap:8px;font-family:var(--font-serif);font-weight:400;font-size:1.15em;margin:0}
+.ts-fun .inv{font-size:.82em;color:var(--color-fg-muted);margin:2px 0 14px}
+.ts-fs-row{display:flex;justify-content:space-between;gap:8px;font-size:.86em;margin-bottom:4px}
+.ts-fs-row b{font-family:var(--font-serif);font-size:1.3em;font-weight:400;white-space:nowrap}
+.ts-fbar{height:24px;border-radius:5px;margin:0 auto}
+.ts-fbar.zero{height:0;border-top:2px dashed var(--color-border-line);border-radius:0}
+.ts-pend-bar .ts-fbar{background:repeating-linear-gradient(45deg,var(--color-border-line) 0 6px,transparent 6px 12px)!important;border:1px dashed var(--color-fg-muted)}
+.ts-pend-bar b{color:var(--color-fg-muted)}
+.ts-drop{font-size:.8em;color:var(--color-fg-muted);text-align:center;margin:6px 0 10px}.ts-drop b{color:var(--color-fg)}
+.ts-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--color-border-line)}
+.ts-kpis div{font-size:.8em;color:var(--color-fg-muted)}.ts-kpis div b{display:block;font-family:var(--font-serif);font-size:1.3em;font-weight:400;color:var(--color-fg)}
+table.ts-side{width:100%;border-collapse:collapse;font-size:.9em;font-variant-numeric:tabular-nums}
+table.ts-side th,table.ts-side td{padding:9px 10px;border-bottom:1px solid var(--color-border-line);text-align:right;white-space:nowrap}
+table.ts-side th:first-child,table.ts-side td:first-child{text-align:left;white-space:normal}
+table.ts-side thead th{font-size:.78em;color:var(--color-fg-muted);font-weight:600}
+table.ts-side td.best{font-weight:700}
+.ts-fig{position:relative;height:240px}.ts-fig svg{position:absolute;inset:0;width:100%;height:100%}
+.ts-fig text{font-size:12px;fill:var(--color-fg-muted)}
+.ts-crow{display:grid;grid-template-columns:minmax(0,16em) minmax(0,1fr) 5em 4.5em 3.5em 5.5em;gap:10px;align-items:center;margin-bottom:9px;font-size:.88em}
+.ts-crow .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ts-crow .num b{font-family:var(--font-serif);font-size:1.1em;font-weight:400}
+.ts-chead{font-size:.75em;color:var(--color-fg-muted)}
+.ts-track{height:12px;background:var(--color-border-line);border-radius:6px;overflow:hidden}
+.ts-bar{display:block;height:100%;background:var(--ts-web);border-radius:6px}.ts-bar.q{background:var(--color-fg-muted)}
+.ts-bar.unk{background:repeating-linear-gradient(45deg,var(--color-fg-muted) 0 5px,transparent 5px 10px)}
+@media(max-width:600px){.ts-crow{grid-template-columns:minmax(0,1fr) 4em 3.6em 2.6em 4.2em;row-gap:4px}.ts-crow .ts-track{grid-column:1/-1;grid-row:2}.ts-chead .ts-track{display:none}}
+.ts-prow{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 5em;gap:10px;align-items:center;margin-bottom:9px;font-size:.88em}
+.ts-prow .num{text-align:right;font-variant-numeric:tabular-nums}
+.ts-bigs{display:flex;gap:28px;flex-wrap:wrap}.ts-bigs b{display:block;font-family:var(--font-serif);font-size:2.2em;font-weight:400;line-height:1.1}
+.ts-lab{font-size:.82em;color:var(--color-fg-muted)}
+.ts-stack{display:flex;height:32px;border-radius:6px;overflow:hidden;margin-top:6px}
+.ts-stack span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:.8em;font-weight:600;white-space:nowrap}
+.ts-pend{border:1px dashed var(--color-fg-muted);border-radius:10px;padding:14px 16px;font-size:.9em;color:var(--color-fg-muted)}
+.ts-pend b{color:var(--color-fg)}.ts-pend span{display:block;margin-top:4px;font-size:.9em}
+.ts-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ts-chips span{border:1px dashed var(--color-fg-muted);border-radius:999px;padding:4px 12px;font-size:.82em;color:var(--color-fg-muted)}
+#vista-sitio{display:none}
+body.modo-sitio .wrap > *{display:none}
+body.modo-sitio .wrap > #vista-sitio{display:block}
+.ts-detalle{margin:48px 0 20px;padding-top:18px;border-top:2px solid var(--color-fg)}
+</style>"""
+
+TS_PAUTA_HTML = r"""<div class="ts-wrap" id="traspaso">
+  <h2 style="font-size:1.6em;margin-bottom:4px">Sitio web vs. formulario</h2>
+  <p class="section-note" id="ts-lead"></p>
+  <div class="ts-top">
+    <div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-p-cerrado" aria-pressed="true"></button><button type="button" id="ts-p-curso" aria-pressed="false"></button></div>
+    <div class="ts-legend"><span><i class="ts-sw" style="background:var(--ts-web)"></i>Sitio web: Google, Oportunidades, Remarketing y Tráfico al sitio</span><span><i class="ts-sw" style="background:var(--ts-form)"></i>Formulario de Meta</span></div>
+  </div>
+  <div class="ts-sec ts-g3" id="ts-vs"></div>
+  <section class="ts-sec">
+    <h2>¿Podemos avanzar con el traspaso?</h2>
+    <p class="section-note" id="ts-share"></p>
+    <div class="ts-stepper" id="ts-stepper"></div>
+    <div class="ts-panel ts-gb">
+      <div class="ts-gb-head"><b id="ts-gb-title"></b><span class="ts-count" id="ts-gb-count"></span></div>
+      <div class="ts-prog" id="ts-prog"></div>
+      <div class="ts-conds" id="ts-conds"></div>
+      <h3 style="font-size:1em;margin:20px 0 8px">Lo que ya seguimos para las etapas siguientes</h3>
+      <div class="ts-conds" id="ts-ahead"></div>
+      <div class="ts-key"><span><i class="ts-dot ts-ok"></i>Cumple</span><span><i class="ts-dot ts-warn"></i>Cerca del límite</span><span><i class="ts-dot ts-bad"></i>No cumple</span><span><i class="ts-dot ts-info"></i>Informativo</span><span><i class="ts-dot ts-nd"></i>Sin dato todavía</span></div>
+      <div class="ts-verdict" id="ts-verdict"></div>
+    </div>
+  </section>
+  <section class="ts-sec">
+    <h2>Los dos embudos</h2>
+    <p class="section-note" id="ts-fun-tag"></p>
+    <div class="ts-g2" id="ts-funnels"></div>
+    <p class="note">Las sesiones del sitio no incluyen al formulario: esa persona nunca entra al sitio, deja sus datos dentro de Facebook o Instagram. En el sitio se compara solo lo de pauta. El ancho de cada barra es proporcional a la raíz del volumen, para que los pasos chicos se vean.</p>
+  </section>
+  <section class="ts-sec">
+    <h2>Lado a lado</h2>
+    <div class="ts-panel dash-table-wrap"><table class="ts-side" id="ts-side"></table></div>
+    <p class="note">Inversión, leads y ventas: Excel de Lu. Remarketing y Tráfico al sitio, de Meta (no están en el Excel). Sesiones: GA4 (planilla de Tomás). Quedan afuera Filtrado de Leads y Orgánicas, que no pasan por el sitio, y las Campañas 1, 2 y 3 (terminal BYD).</p>
+  </section>
+  <section class="ts-sec">
+    <h2>Pauta por campaña</h2>
+    <div class="ts-panel dash-table-wrap"><table class="ts-side" id="ts-camp"></table></div>
+    <p class="note">Visitas al sitio: GA4 para Google y visitas a la página registradas por Meta para sus campañas. Si una campaña trae muchas visitas y pocos leads, el problema es la calidad del tráfico, no el precio.</p>
+  </section>
+  <section class="ts-sec">
+    <h2>Cómo viene el traspaso, mes a mes</h2>
+    <div class="ts-g2"><div class="ts-panel"><b>Costo por lead</b><div class="ts-fig" id="ts-c1"></div></div><div class="ts-panel"><b>Costo por venta</b><div class="ts-fig" id="ts-c2"></div></div></div>
+    <p class="note">Excel de Lu (pestaña Resumen). Remarketing y Tráfico al sitio, de Meta, solo desde el mes anterior. El mes en curso (*) no tiene costo por venta: las ventas se cargan con demora.</p>
+  </section>
+  <h2 class="ts-detalle">Detalle para operar la pauta</h2>
+</div>"""
+
+TS_SITIO_HTML = r"""<div id="vista-sitio">
+  <header>
+    <p class="eyebrow">BRUM — Sitio · Pulso (snapshot diario)</p>
+    <h1>Cómo navega la gente en el sitio</h1>
+    <p class="lead">Todo el que entra al sitio, venga del canal que venga: qué camino usa y dónde se corta.</p>
+    <p class="note">Datos actualizados: <b><!--UPDATED--></b>. Fuente: GA4 (planilla de Tomás).</p>
+  </header>
+  <div class="ts-top"><div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-s-cerrado" aria-pressed="true"></button><button type="button" id="ts-s-curso" aria-pressed="false"></button></div></div>
+  <section class="ts-sec">
+    <h2>¿Quiénes entraron al sitio y qué hicieron?</h2>
+    <div class="ts-g2">
+      <div class="ts-panel">
+        <div class="ts-bigs"><div><span class="ts-lab">Personas (aprox.)</span><b id="ts-who-users"></b></div><div><span class="ts-lab">Sesiones (visitas)</span><b id="ts-who-ses"></b></div></div>
+        <div class="ts-lab" style="margin-top:16px">De cada 100 visitas</div>
+        <div class="ts-stack" id="ts-who-stack"></div>
+        <div class="ts-key" id="ts-who-key"></div>
+        <p class="note">"Sin interacción" es la visita que se fue en menos de 10 segundos, sin ver una segunda página y sin hacer nada.</p>
+      </div>
+      <div class="ts-panel">
+        <div class="ts-lab">Personas que pasaron por cada parte del sitio</div>
+        <div id="ts-who-parts" style="margin-top:12px"></div>
+        <p class="note">Cada barra cuenta a las personas que pasaron al menos una vez por esa parte. Si alguien entró a la home y después calculó la patente anual, aparece en las dos barras: por eso no se suman. Cuántas personas vieron alguna ficha llega con el evento brum_ver_auto.</p>
+      </div>
+    </div>
+    <div class="ts-pend" style="margin-top:16px"><b>Próximo paso: cada persona en un solo grupo.</b> Cuántas se fueron sin hacer nada, cuántas usaron el recomendador IA, cuántas buscaron en el catálogo o vieron una ficha, cuántas solo usaron herramientas o solo leyeron notas. <span>Necesita cruzar los datos por persona: exportación de GA4 a BigQuery o una exploración de GA4 mensual.</span></div>
+  </section>
+  <section class="ts-sec">
+    <h2>Catálogo vs. Recomendador IA</h2>
+    <div class="ts-g2" id="ts-webfun"></div>
+    <p class="note">Incluye a todos los que entran, por pauta, orgánico o directo. Falta sumar al catálogo a quienes llegan directo a la ficha de un auto sin pasar por el buscador. Los pasos rayados se completan con los eventos del nomenclador de Smart cuando estén en la planilla de Tomás.</p>
+  </section>
+  <section class="ts-sec">
+    <h2>De dónde viene la gente al sitio</h2>
+    <div class="ts-g2" id="ts-rebote" style="margin-bottom:14px"></div>
+    <div class="ts-panel"><div class="ts-crow ts-chead"><span>Canal</span><span class="ts-track" style="visibility:hidden"></span><span class="num">Sesiones</span><span class="num">Rebote</span><span class="num">Leads</span><span class="num">Conversión</span></div><div id="ts-canales"></div></div>
+    <p class="note">Rebote = visitas que se van sin interactuar. Verde por debajo de 40%, amarillo entre 40% y 55%, rojo arriba de 55%. Leads = brum_lead_crm en GA4. "Sin asignar": leads que llegan a GA4 sin la visita atada (pedido a Smart).</p>
+  </section>
+  <!--SITIO_EXTRA-->
+</div>"""
+
+TS_JS = r"""<script>
+(function(){
+ var T=window.TS;if(!T)return;
+ var $=function(i){return document.getElementById(i)};
+ var fmt=function(n){return Math.round(n).toLocaleString('es-AR')};
+ var pesos=function(n){return n==null||!isFinite(n)?'—':'$'+(n>=1e6?(n/1e6).toLocaleString('es-AR',{maximumFractionDigits:2})+' M':n>=1e5?fmt(n/1000)+' mil':fmt(n))};
+ var full=function(n){return n==null||!isFinite(n)?'—':'$'+fmt(n)};
+ var pct=function(n){return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:n<1?2:1})+'%'};
+ var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+ var row=function(c){return '<div class="ts-cond"><span class="ts-dot ts-'+c.s+'"></span><div><b>'+esc(c.t)+'</b><small>'+esc(c.d)+'</small></div><span class="val"><b>'+esc(c.v)+'</b><small>'+esc(c.o)+'</small></span></div>'};
+ // semáforo
+ var now=T.ahora,et=T.etapas;
+ $('ts-stepper').innerHTML=et.map(function(e,i){return '<div class="ts-st '+(i===now?'now':i>now+1?'later':'')+'">'+(i===now?'<span class="here">Estamos acá</span>':'')+'<div class="n">'+e[0]+'</div><div class="nm">'+esc(e[1])+'</div><div class="gate">'+esc(e[2])+'</div></div>'}).join('');
+ var met=T.gate.filter(function(c){return c.s==='ok'}).length;
+ $('ts-gb-title').textContent=now<et.length-1?'Para pasar a la etapa '+(now+1)+' · '+et[now+1][1]:'Última etapa';
+ $('ts-gb-count').textContent=met+' de '+T.gate.length+' condiciones cumplidas';
+ $('ts-prog').innerHTML=T.gate.map(function(c){return '<span class="ts-'+c.s+'"></span>'}).join('');
+ $('ts-conds').innerHTML=T.gate.map(row).join('');
+ $('ts-ahead').innerHTML=T.ahead.map(row).join('');
+ $('ts-verdict').textContent=met===T.gate.length?'Se cumplen las condiciones para pasar a la etapa siguiente.':'Seguimos en la etapa '+now+': faltan '+(T.gate.length-met)+' de '+T.gate.length+' condiciones. Mientras tanto seguimos los indicadores de las etapas que vienen.';
+ $('ts-share').textContent='Inversión paga que va al sitio: '+pct(T.share[0])+' ('+T.curLabel+'), '+pct(T.share[1])+' ('+T.prevLabel+').';
+ // embudo
+ var funnel=function(name,col,inv,steps,k){var top=steps[0].v||1,h='';steps.forEach(function(s,i){var w=s.v==null?100:Math.max(3,Math.sqrt(s.v/top)*100);if(i>0){var p=steps[i-1];h+='<div class="ts-drop">'+(p.v&&s.v!=null?'<b>'+pct(s.v/p.v*100)+'</b> '+esc(s.pass||'pasa al paso siguiente'):'&nbsp;')+'</div>'}
+  h+='<div class="'+(s.v==null?'ts-pend-bar':'')+'"><div class="ts-fs-row"><span>'+esc(s.l)+'</span><b>'+(s.v==null?'pendiente':fmt(s.v))+'</b></div><div class="ts-fbar'+(s.v===0?' zero':'')+'" style="width:'+(s.v===0?60:w)+'%;background:'+(s.v==null||s.v===0?'':col)+'"></div></div>'});
+  return '<div class="ts-panel ts-fun"><h3>'+(col?'<span class="ts-sw" style="background:'+col+'"></span>':'')+esc(name)+'</h3><div class="inv">'+esc(inv)+'</div>'+h+(k?'<div class="ts-kpis">'+k.map(function(x){return '<div>'+esc(x[0])+'<b>'+esc(x[1])+'</b></div>'}).join('')+'</div>':'')+'</div>'};
+ var render=function(key){var d=T.V[key],w=d.web,f=d.form,cl=d.cerrado;
+  var wc=w.leads?w.inv/w.leads:null,fc=f.leads?f.inv/f.leads:null,wv=w.ventas?w.inv/w.ventas:null,fv=f.ventas?f.inv/f.ventas:null,wr=w.leads?w.ventas/w.leads*100:null,fr=f.leads?f.ventas/f.leads*100:null;
+  var card=function(dark,lab,a,b,say){return '<div class="ts-vs'+(dark?' dark':'')+'"><div class="lab">'+esc(lab)+'</div><div class="nums"><span class="w">'+a+'</span><small>vs</small><span class="f">'+b+'</span></div><div class="say">'+esc(say)+'</div></div>'};
+  $('ts-vs').innerHTML=card(true,'Costo por venta',cl?pesos(wv):'—',cl?pesos(fv):'—',cl?(wv&&fv?(wv>fv?'Cada venta del sitio costó '+pct((wv/fv-1)*100)+' más':'Cada venta del sitio costó '+pct((1-wv/fv)*100)+' menos'):'Sin ventas suficientes'):'Se lee con el mes cerrado')+
+   card(false,'Conversión de lead a venta',cl?pct(wr):'—',cl?pct(fr):'—',cl?fmt(w.ventas)+' ventas del sitio contra '+fmt(f.ventas)+' del formulario':'Se lee con el mes cerrado')+
+   card(false,'Costo por lead',full(wc),full(fc),wc&&fc?'El lead del sitio cuesta '+(wc/fc).toLocaleString('es-AR',{maximumFractionDigits:2})+' veces el de formulario':'');
+  $('ts-lead').textContent=cl?'Último mes cerrado: acá se lee la venta. Con 2 o 3 ventas por mes en el sitio, cada venta mueve mucho los números.':'Mes en curso: el costo por lead ya se puede leer; las ventas del mes se cargan con demora.';
+  $('ts-fun-tag').textContent=d.label+' · sin Campañas 1, 2 y 3 (terminal BYD)';
+  $('ts-funnels').innerHTML=funnel('Sitio web','var(--ts-web)','Inversión '+pesos(w.inv),[{l:'Sesiones del sitio: orgánicas + pauta',v:w.ses||null},{l:'Sesiones de pauta (Google y Meta al sitio)',v:w.pauta||null,pass:'de las sesiones del sitio son de pauta'},{l:'Leads de pauta',v:w.leads,pass:'de las sesiones de pauta deja sus datos'},{l:'Ventas de pauta',v:w.ventas,pass:'de los leads de pauta compra'}],[['Costo por lead',full(wc)],['Costo por venta',cl?pesos(wv):'Se lee con el mes cerrado']])+
+   funnel('Formulario','var(--ts-form)','Inversión '+pesos(f.inv),[{l:'Abrieron el formulario (clics)',v:f.clics||null},{l:'Leads del formulario',v:f.leads,pass:'de los que abren el formulario lo completa'},{l:'Ventas del formulario',v:f.ventas,pass:'de los leads del formulario compra'}],[['Costo por lead',full(fc)],['Costo por venta',cl?pesos(fv):'Se lee con el mes cerrado']]);
+  var rows=[['Inversión',full(w.inv),full(f.inv),''],['Llegadas (sesiones de pauta / clics al formulario)',w.pauta?fmt(w.pauta):'—',f.clics?fmt(f.clics):'—',''],['Leads',fmt(w.leads),fmt(f.leads),''],['Costo por lead',full(wc),full(fc),wc&&fc?(wc<fc?'w':'f'):''],['Ventas',fmt(w.ventas),fmt(f.ventas),''],['Conversión lead a venta',cl?pct(wr):'—',cl?pct(fr):'—',cl&&wr!=null&&fr!=null?(wr>fr?'w':'f'):''],['Costo por venta',cl?full(wv):'—',cl?full(fv):'—',cl&&wv&&fv?(wv<fv?'w':'f'):'']];
+  $('ts-side').innerHTML='<thead><tr><th>'+esc(d.label)+'</th><th style="color:var(--ts-web)">Sitio web</th><th style="color:var(--ts-form)">Formulario</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="'+(r[3]==='w'?'best':'')+'">'+r[1]+'</td><td class="'+(r[3]==='f'?'best':'')+'">'+r[2]+'</td></tr>'}).join('')+'</tbody>';
+  $('ts-camp').innerHTML='<thead><tr><th>Campaña · '+esc(d.label)+'</th><th>Inversión</th><th>Visitas al sitio</th><th>Leads</th><th>CPL</th><th>Ventas</th><th>Costo por venta</th></tr></thead><tbody>'+d.camp.map(function(c){var sub=c[0].charAt(0)==='·';return '<tr'+(sub?' style="color:var(--color-fg-muted)"':'')+'><td>'+esc(c[0])+(c[5]?'<br><small style="color:var(--color-fg-muted)">'+esc(c[5])+'</small>':'')+'</td><td>'+pesos(c[1])+'</td><td>'+(c[2]?fmt(c[2]):'—')+'</td><td>'+(c[3]==null?'—':fmt(c[3]))+'</td><td>'+(c[3]?full(c[1]/c[3]):'—')+'</td><td>'+(c[4]==null?'—':fmt(c[4]))+'</td><td>'+(c[4]&&cl?pesos(c[1]/c[4]):'—')+'</td></tr>'}).join('')+'</tbody>';
+  ['cerrado','curso'].forEach(function(x){$('ts-p-'+x).setAttribute('aria-pressed',x===key);var b=$('ts-s-'+x);if(b)b.setAttribute('aria-pressed',x===key)});
+  sitio(key);
+ };
+ var sitio=function(key){if(!$('ts-canales'))return;var d=T.V[key],W=d.who,ne=W.ses-W.eng;
+  $('ts-who-users').textContent=W.users?'≈'+fmt(W.users):'—';$('ts-who-ses').textContent=W.ses?fmt(W.ses):'—';
+  $('ts-who-stack').innerHTML=W.ses?'<span style="width:'+(W.eng/W.ses*100)+'%;background:var(--ts-web)">'+pct(W.eng/W.ses*100)+' con interacción</span><span style="width:'+(ne/W.ses*100)+'%;background:var(--s-bad)">'+pct(ne/W.ses*100)+' sin</span>':'<span style="width:100%;background:var(--color-border-line);color:var(--color-fg-muted)">Sin datos de GA4</span>';
+  $('ts-who-key').innerHTML=W.ses?'<span><i class="ts-dot" style="background:var(--ts-web)"></i>Con interacción: '+fmt(W.eng)+' visitas</span><span><i class="ts-dot ts-bad"></i>Entraron y se fueron: '+fmt(ne)+' visitas</span>':'';
+  var pm=Math.max.apply(null,W.parts.map(function(p){return p[1]}).concat([1]));
+  $('ts-who-parts').innerHTML=W.parts.length?W.parts.map(function(p){return '<div class="ts-prow"><span>'+esc(p[0])+'</span><span class="ts-track"><span class="ts-bar" style="width:'+(p[1]/pm*100)+'%"></span></span><span class="num">'+fmt(p[1])+'</span></div>'}).join(''):'<p class="note">Sin datos de páginas en la planilla de Tomás.</p>';
+  var R=d.rec;
+  $('ts-webfun').innerHTML=funnel('Catálogo','var(--ts-web)','Buscador (/buscar), marcas y fichas de autos · '+d.label,[{l:'Personas en el buscador',v:R.cat||null},{l:'Vieron una ficha · brum_ver_auto',v:R.verauto},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.wacat},{l:'Lead en el CRM · brum_lead_crm',v:R.leadcat}])+
+   funnel('Recomendador IA','var(--ts-web)','Guía con el asesor IA (/recomendador) · '+d.label,[{l:'Personas en el recomendador',v:R.recu||null},{l:'Empezaron la charla · brum_chat_inicio',v:R.chatini},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.warec},{l:'Lead en el CRM · brum_lead_crm',v:R.leadrec}]);
+  var rb=function(s,e){return (1-e/s)*100},rc=function(v){return v>=55?'var(--s-bad)':v>=40?'var(--s-warn)':'var(--s-ok)'};
+  var cm=Math.max.apply(null,d.canales.map(function(c){return c[1]}).concat([1]));
+  $('ts-canales').innerHTML=d.canales.length?d.canales.map(function(c){return '<div class="ts-crow"><span>'+esc(c[0])+'</span><span class="ts-track"><span class="ts-bar'+(c[3]==='w'?'':c[3]==='u'?' unk':' q')+'" style="width:'+(c[1]/cm*100)+'%"></span></span><span class="num">'+fmt(c[1])+'</span><span class="num" style="color:'+(c[1]?rc(rb(c[1],c[4])):'')+';font-weight:600">'+(c[1]?pct(rb(c[1],c[4])):'—')+'</span><span class="num">'+fmt(c[2])+'</span><span class="num"><b>'+(c[3]==='u'||!c[1]?'—':pct(c[2]/c[1]*100))+'</b></span></div>'}).join(''):'<p class="note">Sin datos de GA4 en la planilla de Tomás.</p>';
+  var sum=function(fl){return d.canales.filter(fl).reduce(function(a,c){return [a[0]+c[1],a[1]+c[4]]},[0,0])};
+  var pg=sum(function(c){return c[3]==='w'}),np=sum(function(c){return c[3]!=='w'});
+  $('ts-rebote').innerHTML=[['Desde la pauta (Google + Meta)',pg],['Sin pauta (orgánico, directo, redes, IA y otros)',np]].map(function(x){var s=x[1][0],e=x[1][1];return '<div class="ts-vs"><div class="lab">'+esc(x[0])+'</div><div class="nums"><span style="color:'+(s?rc(rb(s,e)):'')+'">'+(s?pct(rb(s,e)):'—')+'</span></div><div class="say">de rebote · '+fmt(s)+' sesiones</div></div>'}).join('');
+ };
+ // gráficos
+ var chart=function(el,a,b){var draw=function(){if(el.clientWidth<120)return;var W=el.clientWidth,H=el.clientHeight,m={l:62,r:16,t:30,b:28},ms=T.evo.map(function(e){return e.mes});
+  var all=T.evo.map(function(e){return e[a]}).concat(T.evo.map(function(e){return e[b]})).filter(function(v){return v!=null});if(!all.length){el.innerHTML='<p class="note">Sin datos.</p>';return}
+  var max=Math.max.apply(null,all)*1.12,x=function(i){return m.l+(i+.5)*(W-m.l-m.r)/ms.length},y=function(v){return H-m.b-(v/max)*(H-m.t-m.b)},bw=Math.min(26,(W-m.l-m.r)/ms.length/3);
+  var s='<rect x="'+m.l+'" y="6" width="10" height="10" rx="2" fill="var(--ts-web)"/><text x="'+(m.l+16)+'" y="15">Sitio web</text><rect x="'+(m.l+90)+'" y="6" width="10" height="10" rx="2" fill="var(--ts-form)"/><text x="'+(m.l+106)+'" y="15">Formulario</text>';
+  [0,.5,1].forEach(function(fr){var v=max*fr/1.12;s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--color-border-line)"/><text x="'+(m.l-8)+'" y="'+(y(v)+4)+'" text-anchor="end">$'+fmt(v/1000)+' mil</text>'});
+  T.evo.forEach(function(e,i){s+='<text x="'+x(i)+'" y="'+(H-8)+'" text-anchor="middle">'+e.mes+'</text>';[[b,-1,'--ts-web'],[a,1,'--ts-form']].forEach(function(q){var v=e[q[0]],cx=x(i)+q[1]*(bw/2+2);if(v==null){s+='<text x="'+cx+'" y="'+(H-m.b-6)+'" text-anchor="middle" font-size="11">s/d</text>';return}s+='<rect x="'+(cx-bw/2)+'" y="'+y(v)+'" width="'+bw+'" height="'+(H-m.b-y(v))+'" rx="3" fill="var('+q[2]+')"/>'})});
+  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'">'+s+'</svg>'};
+  if(window.ResizeObserver){new ResizeObserver(draw).observe(el)}else{draw()}};
+ chart($('ts-c1'),'fcpl','wcpl');chart($('ts-c2'),'fcpv','wcpv');
+ $('ts-p-cerrado').textContent=T.prevLabel;$('ts-p-curso').textContent=T.curLabel;
+ if($('ts-s-cerrado')){$('ts-s-cerrado').textContent=T.prevLabel;$('ts-s-curso').textContent=T.curLabel;
+  $('ts-s-cerrado').onclick=function(){render('cerrado')};$('ts-s-curso').onclick=function(){render('curso')}}
+ $('ts-p-cerrado').onclick=function(){render('cerrado')};$('ts-p-curso').onclick=function(){render('curso')};
+ render('cerrado');
+ var modo=function(){document.body.classList.toggle('modo-sitio',location.hash==='#sitio')};
+ window.addEventListener('hashchange',modo);modo();
+})();
+</script>"""
+
+
 def main():
     meta_raw = load('meta_raw.json')
     google_raw = load('google_raw.json')
@@ -1584,8 +2240,10 @@ def main():
         ).format(as_of=esc(google_raw.get('as_of', '?')))
 
     updated_at = hoy_real.strftime('%d/%m/%Y %H:%M')
+    traspaso_html, sitio_html = render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, updated_at)
 
     html = TEMPLATE.format(
+        traspaso_html=traspaso_html, sitio_html=sitio_html,
         archivo_banner_html='<!--ARCHIVO-->', selector_mes_html=selector_mes_html(),
         comparativo_html=comparativo_html, evolucion_html=evolucion_html,
         updated_at=updated_at,
@@ -1796,6 +2454,7 @@ TEMPLATE = r"""<!doctype html>
   </div>
 
   <div data-vista="mes">
+  {traspaso_html}
   {entrega_html}
 
   <section id="senales">
@@ -1995,6 +2654,7 @@ TEMPLATE = r"""<!doctype html>
   </details>
 
   <footer>Pulso de Pauta BRUM · snapshot generado automáticamente por MOW Digital · no requiere inicio de sesión</footer>
+  {sitio_html}
 </div>
 </body>
 </html>
