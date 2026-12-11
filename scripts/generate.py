@@ -1958,7 +1958,6 @@ TS_SITIO_HTML = r"""<div id="vista-sitio">
         <p class="note">Cada barra cuenta a las personas que pasaron al menos una vez por esa parte. Si alguien entró a la home y después calculó la patente anual, aparece en las dos barras: por eso no se suman. Cuántas personas vieron alguna ficha llega con el evento brum_ver_auto.</p>
       </div>
     </div>
-    <div class="ts-pend" style="margin-top:16px"><b>Próximo paso: cada persona en un solo grupo.</b> Cuántas se fueron sin hacer nada, cuántas usaron el recomendador IA, cuántas buscaron en el catálogo o vieron una ficha, cuántas solo usaron herramientas o solo leyeron notas. <span>Necesita cruzar los datos por persona: exportación de GA4 a BigQuery o una exploración de GA4 mensual.</span></div>
   </section>
   <section class="ts-sec">
     <h2>Ruta del visitante</h2>
