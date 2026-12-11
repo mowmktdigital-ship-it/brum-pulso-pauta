@@ -246,7 +246,7 @@ PROXIMOS = [
      'Definir qué es una consulta resuelta y registrar la hora del primer contacto (Smart Chatting).'),
     ('Embudo del sitio por origen', 'De las sesiones a la charla, el botón de WhatsApp y el lead, filtrado por Google, Meta u orgánico. Permanencia, scroll, dispositivo, nuevos y recurrentes, videos.',
      'Conectar GA4 y Clarity al tablero (MOW), que el CRM guarde el origen de cada charla (Smart Chatting) y limpiar la medición: marcar lead_whatsapp como evento clave y sacar el leadcollector_submit duplicado.'),
-    ('¿Cuánto tráfico hace falta para la meta de ventas?', 'Con las sesiones y las tasas de conversión del mes, cuántas sesiones hacen falta para llegar al objetivo de ventas, cuántas tienen que ser pagas y cuánto hay que invertir.',
+    ('¿Cuánto tráfico hace falta para vender por la web?', 'Con las sesiones y las tasas de conversión del mes, cuántas sesiones hacen falta para el objetivo de ventas por la web y cuánto hay que invertir. Base de noviembre (plan de traspaso): 34.831 sesiones, ≈1% de sesión a lead, ≈1,6% de lead a venta; para 20 ventas por la web hacen falta ≈125.000 sesiones.',
      'Sesiones del mes por origen (GA4, MOW), tasas de sesión a lead con la medición limpia, ventas por origen del lead (CRM), costo por sesión de cada plataforma (MOW) y la meta de tráfico orgánico (Brum).'),
     ('Formulario o sitio: cuánto cuesta cada venta', 'Leads, ventas y costo por venta de la pauta que va a formularios de Meta contra la que lleva gente al sitio. Es el número que justifica pasar la inversión a la web.',
      'Que el CRM distinga si el lead vino de un formulario o del sitio (Smart Chatting) y que se cargue la venta de cada lead (concesionarios).'),

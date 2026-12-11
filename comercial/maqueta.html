@@ -163,18 +163,17 @@ td.sim,th.sim{background:var(--simbg)}
 .calc input:focus-visible{outline:2px solid var(--sim);outline-offset:1px}
 </style>
 <section id="trafico">
-  <div class="sec-head"><h2>¿Cuánto tráfico hace falta para la meta de ventas?</h2><span class="tag sim">Simulado</span></div>
-  <p class="need">Real: el objetivo de 60 ventas de diciembre. Simulado: el resto de los valores de partida, que se pueden cambiar para probar escenarios. <b>Falta:</b> sesiones del mes por origen desde GA4 (MOW), la tasa de sesión a lead con la medición limpia (Smart Chatting), las ventas por origen del lead (CRM y concesionarios), el costo por sesión de cada plataforma (MOW, desde Ads) y la meta de tráfico orgánico (Brum).</p>
+  <div class="sec-head"><h2>¿Cuánto tráfico hace falta para vender por la web?</h2><span class="tag part">En parte</span></div>
+  <p class="need">Real: los valores de partida son los de noviembre del plan de traspaso de pauta al sitio (GA4, CRM y Excel de Lu), y se pueden cambiar para probar escenarios. Es un orden de magnitud: se apoya en unas 5 ventas por la web y en una atribución incompleta (casi la mitad de los leads del sitio llega sin origen). <b>Falta:</b> origen de cada lead en GA4 y en el CRM, eventos de calificación y venta desde el CRM (Smart Chatting), las ventas por la web confirmadas (Lu) y GA4 diario en el tablero (MOW).</p>
   <div class="calc" id="calc">
-    <label>Meta de ventas del mes<input type="number" id="c-meta" value="60" min="1" step="1" inputmode="numeric"></label>
-    <label>Sesiones por mes, hoy<input type="number" id="c-ses" value="30000" min="0" step="1000" inputmode="numeric"></label>
-    <label>Orgánicas y directas (% de las sesiones)<input type="number" id="c-org" value="30" min="0" max="100" step="1" inputmode="decimal"></label>
-    <label>Sesión a lead (%)<input type="number" id="c-sl" value="1.9" min="0.1" step="0.1" inputmode="decimal"></label>
-    <label>Lead a venta (%)<input type="number" id="c-lv" value="3" min="0.1" step="0.1" inputmode="decimal"></label>
-    <label>Costo por sesión paga ($)<input type="number" id="c-cps" value="400" min="0" step="10" inputmode="decimal"></label>
+    <label>Ventas objetivo por la web, por mes<input type="number" id="c-meta" value="20" min="1" step="1" inputmode="numeric"></label>
+    <label>Sesiones por mes, hoy (noviembre)<input type="number" id="c-ses" value="34831" min="0" step="1000" inputmode="numeric"></label>
+    <label>Sesión a lead (%)<input type="number" id="c-sl" value="1" min="0.1" step="0.1" inputmode="decimal"></label>
+    <label>Lead a venta (%)<input type="number" id="c-lv" value="1.6" min="0.1" step="0.1" inputmode="decimal"></label>
+    <label>Costo por sesión paga extra ($)<input type="number" id="c-cps" value="200" min="0" step="10" inputmode="decimal"></label>
   </div>
   <div class="cards" id="ktra" aria-live="polite"></div>
-  <p class="small">Cómo se calcula: sesiones necesarias = meta de ventas ÷ (sesión a lead × lead a venta). Las orgánicas se toman iguales a las de hoy, y el resto tiene que llegar por pauta. La última tarjeta muestra la otra palanca: mejorar el sitio baja el tráfico que hay que comprar.</p>
+  <p class="small">Cómo se calcula: sesiones necesarias = ventas objetivo ÷ (sesión a lead × lead a venta). El objetivo de 20 son las 5 ventas que hoy llegan por la web más las 15 que trae el formulario de Meta (noviembre). La inversión extra supone que todas las sesiones extra son pagas a unos $200 (Google ≈$245, Meta en Facebook e Instagram ≈$184); lo que crezca el orgánico la baja. Con 1,5% de sesión a lead harían falta 83.300 sesiones. Mejorar la conversión del sitio rinde más que comprar tráfico.</p>
 </section>
 
 <style>
@@ -344,18 +343,18 @@ $('orig').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 
 $('ksit').innerHTML=[['Tiempo promedio en el sitio','2 min 40 s','+12% contra el período anterior'],['Llegan al 75% de la página','38%','de las sesiones en celular'],['Conversión celular / computadora','1,8% / 3,1%','de sesión a lead'],['Visitantes nuevos','82%','18% vuelve en el mes'],['Reproducciones de video','640','de 105 videos publicados'],['Errores en la página','3,1%','de las sesiones (Clarity)']].map(k=>`<div class="k"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
 
-// Tráfico necesario para la meta (simulado)
+// Tráfico necesario para vender por la web (valores de noviembre del plan de traspaso)
 const calcTra=()=>{const g=id=>Math.max(parseFloat($(id).value)||0,0);
- const meta=g('c-meta'),ses=g('c-ses'),org=Math.min(g('c-org'),100)/100,sl=g('c-sl')/100,lv=g('c-lv')/100,cps=g('c-cps');
+ const meta=g('c-meta'),ses=g('c-ses'),sl=g('c-sl')/100,lv=g('c-lv')/100,cps=g('c-cps');
  const pf=v=>(Math.round(v*10)/10).toString().replace('.',',')+'%';
- const hoyV=ses*sl*lv,nec=sl&&lv?meta/(sl*lv):null,orgS=ses*org,pagas=nec==null?null:Math.max(nec-orgS,0),pagHoy=ses-orgS;
- const sl2=sl+0.01,nec2=lv?meta/(sl2*lv):null;
+ const hoyV=ses*sl*lv,nec=sl&&lv?meta/(sl*lv):null,extra=nec==null?null:Math.max(nec-ses,0);
+ const sl2=sl*2,nec2=lv&&sl2?meta/(sl2*lv):null,extra2=nec2==null?null:Math.max(nec2-ses,0);
  const k=[
-  ['Ventas que dan las sesiones de hoy',fmt(hoyV),`${fmt(ses)} sesiones × ${pf(sl*100)} a lead × ${pf(lv*100)} a venta`],
-  ['Sesiones necesarias para la meta',fmt(nec),nec&&ses?`${(nec/ses).toFixed(1).replace('.',',')} veces el tráfico de hoy`:'—'],
-  ['Sesiones pagas necesarias',fmt(pagas),`si las orgánicas se mantienen en ${fmt(orgS)} por mes`],
-  ['Inversión en pauta estimada','$'+fmt(pagas*cps),`hoy: ${fmt(pagHoy)} sesiones pagas × $${fmt(cps)} = $${fmt(pagHoy*cps)}`],
-  ['Si la tasa a lead sube 1 punto',fmt(nec2),`sesiones necesarias con ${pf(sl2*100)} de sesión a lead`]];
+  ['Ventas por la web con el tráfico de hoy','≈'+hoyV.toFixed(1).replace('.',','),`${fmt(ses)} sesiones × ${pf(sl*100)} a lead × ${pf(lv*100)} a venta; el plan registra unas 5 en noviembre`],
+  ['Sesiones por mes para el objetivo',fmt(nec),nec&&ses?`${(nec/ses).toFixed(1).replace('.',',')} veces el tráfico de hoy`:'—'],
+  ['Sesiones extra sobre hoy',fmt(extra),`todas pagas, a $${fmt(cps)} cada una`],
+  ['Inversión extra aproximada','$'+fmt(extra*cps),'por mes, sobre la pauta actual ($10,6 millones en noviembre)'],
+  ['Si el sitio duplica su conversión',fmt(nec2),`sesiones con ${pf(sl2*100)} a lead: inversión extra ≈$${fmt(extra2*cps)}`]];
  $('ktra').innerHTML=k.map(x=>`<div class="k"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="d">${x[2]}</div></div>`).join('');};
 calcTra();$('calc').addEventListener('input',calcTra);
 
