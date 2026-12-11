@@ -1522,11 +1522,77 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
     eventos = _ts_tabla(load_optional('ga4_eventos.json', []))
     paginas = _ts_tabla(load_optional('ga4_paginas.json', []))
     llegadas = _ts_tabla(load_optional('ga4_llegadas.json', []))
+    navegacion = _ts_tabla(load_optional('ga4_navegacion.json', []))
     no_ficha = ('/marcas/', '/herramientas', '/notas', '/panel', '/videos', '/buscar', '/recomendador')
 
     def es_ficha(p):
         p = str(p or '').strip().split('?')[0]
         return p.count('/') == 2 and not p.startswith(no_ficha)
+
+    PAUTA = ('google', 'meta', 'an')
+
+    def es_pauta(fuente, canal):
+        if str(fuente or '').strip():
+            return _ts_grupo(fuente, canal) in PAUTA
+        return str(canal or '').strip().lower().startswith('paid')
+
+    def ruta(mes, gc):
+        """Ruta del visitante: visitas -> se quedaron -> puerta de entrada -> desde la home -> qué hicieron.
+        Puerta de entrada sale de "GA4 Llegadas"; desde la home, de "GA4 Navegación". None = pendiente."""
+        out = {}
+        for modo in ('todos', 'pauta'):
+            sel = (lambda f, c: True) if modo == 'todos' else es_pauta
+            gsel = (lambda k: True) if modo == 'todos' else (lambda k: k in PAUTA)
+            ses = sum(v['ses'] for k, v in gc.items() if gsel(k))
+            eng = sum(v['eng'] for k, v in gc.items() if gsel(k))
+            lead = sum(v['leads'] for k, v in gc.items() if gsel(k))
+            wa = ver = 0
+            hay_ver = False
+            for r in eventos:
+                if _ts_mes(r) != mes or not sel(_ts_col(r, 'fuente'), _ts_col(r, 'canal')):
+                    continue
+                n = str(_ts_col(r, 'evento')).strip()
+                c = parse_num(_ts_col(r, 'cantidad')) or 0
+                if n in ('brum_whatsapp', 'brum_chat_whatsapp'):
+                    wa += c
+                elif n == 'brum_ver_auto':
+                    ver += c
+                    hay_ver = True
+            ent = None
+            lr = [r for r in llegadas if _ts_mes(r) == mes]
+            if lr:
+                e = {'home': 0, 'ficha': 0, 'otras': 0}
+                for r in lr:
+                    if not sel(_ts_col(r, 'fuente'), _ts_col(r, 'canal')):
+                        continue
+                    pag = str(_ts_col(r, 'pagina')).strip().split('?')[0]
+                    v = parse_num(_ts_col(r, 'sesiones con')) if any(h.startswith('sesiones con') for h in r) else parse_num(_ts_col(r, 'sesiones'))
+                    e['home' if pag in ('', '/') else 'ficha' if es_ficha(pag) else 'otras'] += v or 0
+                ent = [['Home', e['home']], ['Ficha de un auto', e['ficha']], ['Otras puertas (marcas, herramientas, notas)', e['otras']]]
+            nav = None
+            nr = [r for r in navegacion if _ts_mes(r) == mes]
+            if nr:
+                dest = {}
+                for r in nr:
+                    if not sel('', _ts_col(r, 'canal')):
+                        continue
+                    ref = str(_ts_col(r, 'pagina anterior')).strip()
+                    if '://' in ref:
+                        ref = '/' + ref.split('://', 1)[1].partition('/')[2]
+                    if ref.split('?')[0] not in ('', '/'):
+                        continue
+                    pag = str(r.get('pagina', '')).strip().split('?')[0]
+                    if pag in ('', '/'):
+                        continue
+                    g = ('Buscador' if pag.startswith('/buscar') else 'Recomendador IA' if pag.startswith('/recomendador')
+                         else 'Una ficha de auto' if es_ficha(pag) else 'Página de marca' if pag.startswith('/marcas/')
+                         else 'Herramientas' if pag.startswith('/herramientas') else 'Otras páginas')
+                    dest[g] = dest.get(g, 0) + (parse_num(_ts_col(r, 'vistas')) or 0)
+                orden = ['Buscador', 'Una ficha de auto', 'Recomendador IA', 'Página de marca', 'Herramientas', 'Otras páginas']
+                nav = [[g, dest[g]] for g in orden if dest.get(g)]
+            out[modo] = {'ses': ses, 'eng': eng, 'ent': ent, 'nav': nav, 'wa': wa, 'lead': lead,
+                         'ver': ver if hay_ver else None}
+        return out
 
     def ficha_directa(mes):
         # Visitas que entran directo a la ficha de un auto (página de llegada = ficha), sin pasar por el buscador.
@@ -1599,7 +1665,7 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                 'rec': dict({'cat': pg.get('/buscar', (0, 0))[0], 'recu': pg.get('/recomendador', (0, 0))[0],
                              'reck': pg.get('/recomendador', (0, 0))[1], 'fichadir': ficha_directa(mes)},
                             **_ts_recorrido(eventos, mes)),
-                'sin_origen': sin_origen, 'cerrado': not cur}
+                'sin_origen': sin_origen, 'cerrado': not cur, 'ruta': ruta(mes, gc)}
 
     V = {'cerrado': vista(False), 'curso': vista(True)}
     # Eventos de calidad que devuelve el CRM (si la planilla de Tomás los trae)
@@ -1810,6 +1876,9 @@ table.ts-side td.best{font-weight:700}
 .ts-lab{font-size:.82em;color:var(--color-fg-muted)}
 .ts-stack{display:flex;height:32px;border-radius:6px;overflow:hidden;margin-top:6px}
 .ts-stack span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:.8em;font-weight:600;white-space:nowrap}
+.ts-rrow{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:10px;align-items:center;margin-bottom:9px;font-size:.88em}
+.ts-rrow .num{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.ts-bar.bad{background:var(--s-bad)}
 .ts-pend{border:1px dashed var(--color-fg-muted);border-radius:10px;padding:14px 16px;font-size:.9em;color:var(--color-fg-muted)}
 .ts-pend b{color:var(--color-fg)}.ts-pend span{display:block;margin-top:4px;font-size:.9em}
 .ts-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ts-chips span{border:1px dashed var(--color-fg-muted);border-radius:999px;padding:4px 12px;font-size:.82em;color:var(--color-fg-muted)}
@@ -1892,6 +1961,13 @@ TS_SITIO_HTML = r"""<div id="vista-sitio">
     <div class="ts-pend" style="margin-top:16px"><b>Próximo paso: cada persona en un solo grupo.</b> Cuántas se fueron sin hacer nada, cuántas usaron el recomendador IA, cuántas buscaron en el catálogo o vieron una ficha, cuántas solo usaron herramientas o solo leyeron notas. <span>Necesita cruzar los datos por persona: exportación de GA4 a BigQuery o una exploración de GA4 mensual.</span></div>
   </section>
   <section class="ts-sec">
+    <h2>Ruta del visitante</h2>
+    <p class="section-note">Cada visita entra por una sola puerta, así que cada paso suma 100%: cuántas se quedan, por dónde entran los que se quedan, a dónde van desde la home y qué terminan haciendo.</p>
+    <div class="ts-top"><div class="ts-seg" role="group" aria-label="Qué visitas"><button type="button" id="ts-r-todos" aria-pressed="true">Todas las visitas</button><button type="button" id="ts-r-pauta" aria-pressed="false">Solo pauta</button></div></div>
+    <div class="ts-g2" id="ts-ruta"></div>
+    <p class="note">Visitas y "se quedaron": GA4 Canales. Puerta de entrada: pestaña "GA4 Llegadas" (visitas con interacción). Desde la home: pestaña "GA4 Navegación", páginas vistas justo después de la home. WhatsApp y lead: eventos de GA4. Solo pauta = Google pago y Meta pago (incluye Audience Network).</p>
+  </section>
+  <section class="ts-sec">
     <h2>Catálogo vs. Recomendador IA</h2>
     <div class="ts-g2" id="ts-webfun"></div>
     <p class="note">Incluye a todos los que entran, por pauta, orgánico o directo. "Tráfico directo a una ficha" son las visitas que entran directo a la ficha de un auto (desde un anuncio, Google o un link) sin pasar por el buscador: se muestran aparte porque no forman parte de este embudo. Se completa con la pestaña "GA4 Llegadas" de la planilla de Tomás. Los pasos rayados se completan con los eventos del nomenclador de Smart cuando estén en la planilla de Tomás.</p>
@@ -1946,7 +2022,20 @@ TS_JS = r"""<script>
   ['cerrado','curso'].forEach(function(x){$('ts-p-'+x).setAttribute('aria-pressed',x===key);var b=$('ts-s-'+x);if(b)b.setAttribute('aria-pressed',x===key)});
   sitio(key);
  };
- var sitio=function(key){if(!$('ts-canales'))return;var d=T.V[key],W=d.who,ne=W.ses-W.eng;
+ var rMode='todos',sKey='cerrado';
+ var ruta=function(){var el=$('ts-ruta');if(!el)return;var R=(T.V[sKey].ruta||{})[rMode]||{};
+  ['todos','pauta'].forEach(function(x){$('ts-r-'+x).setAttribute('aria-pressed',x===rMode)});
+  var rows=function(a,base,bad){return a.map(function(x){var w=base?x[1]/base*100:0;return '<div class="ts-rrow"><span>'+esc(x[0])+'</span><span class="ts-track"><span class="ts-bar'+(bad&&bad(x[0])?' bad':'')+'" style="width:'+w+'%"></span></span><span class="num">'+fmt(x[1])+' · '+pct(w)+'</span></div>'}).join('')};
+  var pend=function(t,tab){return '<div class="ts-pend"><b>Pendiente de datos.</b> '+esc(t)+'<span>Se completa solo cuando esté la pestaña "'+esc(tab)+'" en la planilla de Tomás.</span></div>'};
+  var box=function(t,b){return '<div class="ts-panel"><div class="ts-lab" style="margin-bottom:12px">'+esc(t)+'</div>'+b+'</div>'};
+  var fue=Math.max(0,(R.ses||0)-(R.eng||0)),ent=R.ent,entT=ent?ent.reduce(function(a,x){return a+x[1]},0):0,nav=R.nav,navT=nav?nav.reduce(function(a,x){return a+x[1]},0):0;
+  var h=box(R.ses?'1. De '+fmt(R.ses)+' visitas':'1. Visitas',R.ses?rows([['Se quedaron',R.eng],['Se fueron sin interactuar',fue]],R.ses,function(l){return l.indexOf('Se fueron')===0}):'<p class="note">Sin datos de GA4 en la planilla de Tomás.</p>');
+  h+=box('2. Los que se quedaron entraron por',ent&&entT?rows(ent,entT):pend('Por qué página entró cada visita: la home, la ficha de un auto (Oportunidades y Remarketing llevan directo) u otras puertas.','GA4 Llegadas'));
+  h+=box('3. Desde la home fueron a (de cada 100 clics)',nav&&navT?rows(nav,navT):pend('A dónde va la gente después de la home: buscador, una ficha, el recomendador, una marca o herramientas.','GA4 Navegación'));
+  var k=function(l,v,say){return '<div class="ts-rrow"><span>'+esc(l)+'</span><span class="note" style="margin:0">'+esc(say)+'</span><span class="num"><b>'+(v==null?'pendiente':fmt(v))+'</b></span></div>'};
+  h+=box('4. Qué terminaron haciendo',k('Vieron un auto',R.ver,'brum_ver_auto')+k('Pasaron a WhatsApp',R.wa,'brum_whatsapp')+k('Dejaron un lead',R.lead,'brum_lead_crm')+'<p class="note">Cantidad de eventos del mes. "Vieron un auto" llega cuando Smart cargue brum_ver_auto.</p>');
+  el.innerHTML=h};
+ var sitio=function(key){if(!$('ts-canales'))return;sKey=key;ruta();var d=T.V[key],W=d.who,ne=W.ses-W.eng;
   $('ts-who-users').textContent=W.users?'≈'+fmt(W.users):'—';$('ts-who-ses').textContent=W.ses?fmt(W.ses):'—';
   $('ts-who-stack').innerHTML=W.ses?'<span style="width:'+(W.eng/W.ses*100)+'%;background:var(--ts-web)">'+pct(W.eng/W.ses*100)+' con interacción</span><span style="width:'+(ne/W.ses*100)+'%;background:var(--s-bad)">'+pct(ne/W.ses*100)+' sin</span>':'<span style="width:100%;background:var(--color-border-line);color:var(--color-fg-muted)">Sin datos de GA4</span>';
   $('ts-who-key').innerHTML=W.ses?'<span><i class="ts-dot" style="background:var(--ts-web)"></i>Con interacción: '+fmt(W.eng)+' visitas</span><span><i class="ts-dot ts-bad"></i>Entraron y se fueron: '+fmt(ne)+' visitas</span>':'';
@@ -1974,7 +2063,8 @@ TS_JS = r"""<script>
  chart($('ts-c1'),'fcpl','wcpl');chart($('ts-c2'),'fcpv','wcpv');
  $('ts-p-cerrado').textContent=T.prevLabel;$('ts-p-curso').textContent=T.curLabel;
  if($('ts-s-cerrado')){$('ts-s-cerrado').textContent=T.prevLabel;$('ts-s-curso').textContent=T.curLabel;
-  $('ts-s-cerrado').onclick=function(){render('cerrado')};$('ts-s-curso').onclick=function(){render('curso')}}
+  $('ts-s-cerrado').onclick=function(){render('cerrado')};$('ts-s-curso').onclick=function(){render('curso')};
+  $('ts-r-todos').onclick=function(){rMode='todos';ruta()};$('ts-r-pauta').onclick=function(){rMode='pauta';ruta()}}
  $('ts-p-cerrado').onclick=function(){render('cerrado')};$('ts-p-curso').onclick=function(){render('curso')};
  render('cerrado');
  var modo=function(){document.body.classList.toggle('modo-sitio',location.hash==='#sitio')};
