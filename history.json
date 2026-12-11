@@ -190,16 +190,16 @@
  },
  {
   "fecha": "2026-12-11",
-  "proy_pct": 102.54980079681275,
-  "cpl_pauta": 8375.0,
-  "gasto_proy": 10594478.780620001,
+  "proy_pct": 113.38645418326693,
+  "cpl_pauta": 8402.0,
+  "gasto_proy": 10830219.746074546,
   "extra": 0.0,
-  "ritmo": 41.5,
-  "meta_acum": 3116931.94,
+  "ritmo": 45.9,
+  "meta_acum": 3200581.96,
   "google_acum": 642399.24022,
   "google_as_of": "2026-12-11",
   "mes_dato": "2026-12",
-  "leads": 415.0,
-  "meta_leads": 325.0
+  "leads": 459.0,
+  "meta_leads": 337.0
  }
 ]
