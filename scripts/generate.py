@@ -1521,6 +1521,19 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
     canales = _ts_tabla(load_optional('ga4_canales.json', []))
     eventos = _ts_tabla(load_optional('ga4_eventos.json', []))
     paginas = _ts_tabla(load_optional('ga4_paginas.json', []))
+    llegadas = _ts_tabla(load_optional('ga4_llegadas.json', []))
+    no_ficha = ('/marcas/', '/herramientas', '/notas', '/panel', '/videos', '/buscar', '/recomendador')
+
+    def es_ficha(p):
+        p = str(p or '').strip().split('?')[0]
+        return p.count('/') == 2 and not p.startswith(no_ficha)
+
+    def ficha_directa(mes):
+        # Visitas que entran directo a la ficha de un auto (página de llegada = ficha), sin pasar por el buscador.
+        rows = [r for r in llegadas if _ts_mes(r) == mes]
+        if not rows:
+            return None
+        return sum(parse_num(_ts_col(r, 'sesiones')) or 0 for r in rows if es_ficha(_ts_col(r, 'pagina')))
 
     def vista(cur):
         mi = m - 1 if cur else mp - 1
@@ -1563,8 +1576,7 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
             if _ts_mes(r) != mes:
                 continue
             pg[str(_ts_col(r, 'pagina')).strip()] = (parse_num(_ts_col(r, 'usuarios')) or 0, parse_num(_ts_col(r, 'eventos')) or 0)
-        no_ficha = ('/marcas/', '/herramientas', '/notas', '/panel', '/videos', '/buscar', '/recomendador')
-        fichas = [(p, u) for p, (u, _) in pg.items() if p.count('/') == 2 and not p.startswith(no_ficha)]
+        fichas = [(p, u) for p, (u, _) in pg.items() if es_ficha(p)]
         top_ficha = max(fichas, key=lambda x: x[1]) if fichas else None
         partes = [['Home', pg.get('/', (0, 0))[0]], ['Buscador del catálogo', pg.get('/buscar', (0, 0))[0]],
                   ['Calculadora de patentamiento', pg.get('/herramientas/patentamiento', (0, 0))[0]],
@@ -1585,7 +1597,8 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
         return {'label': label, 'web': web, 'form': form, 'camp': campanas, 'canales': canal_rows,
                 'who': {'users': users_tot, 'ses': ses_tot, 'eng': eng_tot, 'parts': partes},
                 'rec': dict({'cat': pg.get('/buscar', (0, 0))[0], 'recu': pg.get('/recomendador', (0, 0))[0],
-                             'reck': pg.get('/recomendador', (0, 0))[1]}, **_ts_recorrido(eventos, mes)),
+                             'reck': pg.get('/recomendador', (0, 0))[1], 'fichadir': ficha_directa(mes)},
+                            **_ts_recorrido(eventos, mes)),
                 'sin_origen': sin_origen, 'cerrado': not cur}
 
     V = {'cerrado': vista(False), 'curso': vista(True)}
@@ -1881,7 +1894,7 @@ TS_SITIO_HTML = r"""<div id="vista-sitio">
   <section class="ts-sec">
     <h2>Catálogo vs. Recomendador IA</h2>
     <div class="ts-g2" id="ts-webfun"></div>
-    <p class="note">Incluye a todos los que entran, por pauta, orgánico o directo. Falta sumar al catálogo a quienes llegan directo a la ficha de un auto sin pasar por el buscador. Los pasos rayados se completan con los eventos del nomenclador de Smart cuando estén en la planilla de Tomás.</p>
+    <p class="note">Incluye a todos los que entran, por pauta, orgánico o directo. "Tráfico directo a una ficha" son las visitas que entran directo a la ficha de un auto (desde un anuncio, Google o un link) sin pasar por el buscador: se muestran aparte porque no forman parte de este embudo. Se completa con la pestaña "GA4 Llegadas" de la planilla de Tomás. Los pasos rayados se completan con los eventos del nomenclador de Smart cuando estén en la planilla de Tomás.</p>
   </section>
   <section class="ts-sec">
     <h2>De dónde viene la gente al sitio</h2>
@@ -1940,7 +1953,7 @@ TS_JS = r"""<script>
   var pm=Math.max.apply(null,W.parts.map(function(p){return p[1]}).concat([1]));
   $('ts-who-parts').innerHTML=W.parts.length?W.parts.map(function(p){return '<div class="ts-prow"><span>'+esc(p[0])+'</span><span class="ts-track"><span class="ts-bar" style="width:'+(p[1]/pm*100)+'%"></span></span><span class="num">'+fmt(p[1])+'</span></div>'}).join(''):'<p class="note">Sin datos de páginas en la planilla de Tomás.</p>';
   var R=d.rec;
-  $('ts-webfun').innerHTML=funnel('Catálogo','var(--ts-web)','Buscador (/buscar), marcas y fichas de autos · '+d.label,[{l:'Personas en el buscador',v:R.cat||null},{l:'Vieron una ficha · brum_ver_auto',v:R.verauto},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.wacat},{l:'Lead en el CRM · brum_lead_crm',v:R.leadcat}])+
+  $('ts-webfun').innerHTML=funnel('Catálogo','var(--ts-web)','Buscador (/buscar), marcas y fichas de autos · '+d.label,[{l:'Personas en el buscador',v:R.cat||null},{l:'Vieron una ficha · brum_ver_auto',v:R.verauto},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.wacat},{l:'Lead en el CRM · brum_lead_crm',v:R.leadcat}],[['Tráfico directo a una ficha',R.fichadir==null?'pendiente':fmt(R.fichadir)+' visitas']])+
    funnel('Recomendador IA','var(--ts-web)','Guía con el asesor IA (/recomendador) · '+d.label,[{l:'Personas en el recomendador',v:R.recu||null},{l:'Empezaron la charla · brum_chat_inicio',v:R.chatini},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.warec},{l:'Lead en el CRM · brum_lead_crm',v:R.leadrec}]);
   var rb=function(s,e){return (1-e/s)*100},rc=function(v){return v>=55?'var(--s-bad)':v>=40?'var(--s-warn)':'var(--s-ok)'};
   var cm=Math.max.apply(null,d.canales.map(function(c){return c[1]}).concat([1]));
