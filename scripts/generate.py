@@ -1332,13 +1332,26 @@ def escribir_archivo(html_archivo, now, en_curso):
 # =====================================================================================
 
 ETAPA_ACTUAL = 0
+# 14/12 (Agos): etapa 1 según el plan de traspaso; la condición de la etapa 2 se define con Lu y Agustín.
 ETAPAS = [
     ('0', 'Medir', 'Para pasar: cada lead del sitio con su origen y su venta visibles por canal'),
-    ('1', 'Limpiar', 'Para pasar: sin Audience Network en las campañas al sitio y CPL del sitio hasta 1,3 veces el de formulario'),
-    ('2', 'Primer tramo · 15%', 'Para pasar: costo por venta del sitio hasta 1,3 veces el de formulario y ventas totales sin caer'),
-    ('3', 'Segundo tramo · 30%', 'Para pasar: lo mismo que la etapa 2, dos meses seguidos'),
+    ('1', 'Limpiar', 'Para pasar: CPL del sitio hasta 1,3 veces el de formulario y GA4 muestra los leads de Meta por campaña'),
+    ('2', 'Primer tramo · 15%', 'Condición para pasar: a definir con Lu y Agustín'),
+    ('3', 'Segundo tramo · 30%', 'Para pasar: la condición de la etapa 2, dos meses seguidos'),
     ('4', 'Sitio principal · 50% o más', 'El formulario queda como complemento'),
 ]
+# 14/12 (Nati/Agos): "Qué pasa con el lead". Datos de la pestaña Comercial (panel de Smart y Excel de Lu);
+# se actualizan a mano hasta que Comercial los publique en un archivo que este script pueda leer.
+POST_LEAD = {
+    'periodo': 'semana del 4 al 10/12',
+    'items': [
+        ('Atención', 'De 177 personas que dijeron comprar en menos de 30 días, solo 74 escribieron a un asesor (42%). '
+                     '55 tocaron el botón de WhatsApp y no escribieron, y 48 no tuvieron contacto.'),
+        ('Hand off', '0 usos. La herramienta de Smart para pasar la charla a un asesor no la usa nadie.'),
+        ('Para nutrir', '718 leads (47% de las charlas) compran en 1 mes o más y hoy no tienen seguimiento.'),
+        ('Ventas', '4 de 60 al día 10, cuando el ritmo del mes pide 32%.'),
+    ],
+}
 LIMITE_RATIO = 1.3
 REMARKETING_NAMES = ['Remarketing']
 TRAFICO_SITIO_NAMES = ['Tráfico al Sitio']
@@ -1440,7 +1453,7 @@ def _ts_grupo(fuente, canal=''):
 
 GRUPOS_CANAL = [('google', 'Google pago', 'w'), ('meta', 'Meta pago · Facebook, Instagram y WhatsApp', 'w'),
                 ('an', 'Meta pago · Audience Network', 'w'), ('org', 'Buscadores orgánicos', ''),
-                ('dir', 'Directo', ''), ('redes', 'Redes orgánicas', ''), ('ia', 'Asistentes de IA', ''),
+                ('dir', 'Directo', ''), ('redes', 'Redes orgánicas', ''), ('ia', 'Asistentes de IA (ChatGPT, Gemini)', ''),
                 ('sin', 'Sin asignar', 'u'), ('otros', 'Otros', '')]
 
 
@@ -1619,21 +1632,25 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
         gc = _ts_canales_mes(canales, eventos, mes)
         ses_tot = sum(v['ses'] for v in gc.values())
         ses_pauta = gc['google']['ses'] + gc['meta']['ses'] + gc['an']['ses']
+        # 14/12: visitas de pauta = mismo total que la tabla por campaña (Google: sesiones GA4; Meta: visitas
+        # a la página que registra Meta, porque GA4 no separa Meta por campaña).
+        visitas = gc['google']['ses'] + opo['lpv'] + rem['lpv'] + tra['lpv']
         web = {'inv': g_inv + o_inv + rem['gasto'] + tra['gasto'], 'leads': g_leads + o_leads, 'ventas': g_v + o_v,
-               'ses': ses_tot, 'pauta': ses_pauta}
+               'ses': ses_tot, 'pauta': visitas or None,
+               'ga4leads': gc['google']['leads'] + gc['meta']['leads'] + gc['an']['leads']}
         form = {'inv': f_inv, 'leads': f_leads, 'ventas': f_v, 'clics': frm['clics']}
         campanas = [['Google Ads', g_inv, gc['google']['ses'], g_leads, g_v, '']]
-        campanas.append(['Meta Oportunidades', o_inv, opo['lpv'], o_leads, o_v,
-                         'Incluye leads de Remarketing (en revisión con Lu)' if rem['gasto'] else ''])
+        # Oportunidades y Remarketing en una fila: el Excel de Lu suma los leads de Remarketing a Oportunidades.
+        campanas.append(['Meta Oportunidades + Remarketing' if rem['gasto'] else 'Meta Oportunidades',
+                         o_inv + rem['gasto'], opo['lpv'] + rem['lpv'], o_leads, o_v,
+                         'Juntas porque el Excel suma los leads de Remarketing a Oportunidades' if rem['gasto'] else ''])
         if cur:
             an = _ts_sum(_ts_meta_por_campana([r for r in (placement if isinstance(placement, list) else [])
                                                if r.get('publisher_platform') == 'audience_network'
                                                and _es_oportunidades_real(r.get('name') or '')]), pred=lambda n: True)
             if an['gasto'] > 0:
                 campanas.append(['· de esto, Audience Network', an['gasto'], an['lpv'], None, None,
-                                 'Gasto y visitas de Meta: {} del gasto de la campaña'.format(pct(an['gasto'] / opo['gasto'] * 100 if opo['gasto'] else 0, 0))])
-        if rem['gasto']:
-            campanas.append(['Remarketing', rem['gasto'], rem['lpv'], None, None, 'Sus leads se cuentan en Oportunidades'])
+                                 'Gasto y visitas de Meta: {} del gasto de Oportunidades'.format(pct(an['gasto'] / opo['gasto'] * 100 if opo['gasto'] else 0, 0))])
         if tra['gasto']:
             campanas.append(['Tráfico al sitio', tra['gasto'], tra['lpv'], None, None, 'Objetivo visitas: sin leads registrados'])
         canal_rows = [[lab, gc[k]['ses'], gc[k]['leads'], kind, gc[k]['eng']] for k, lab, kind in GRUPOS_CANAL if gc[k]['ses'] or gc[k]['leads']]
@@ -1707,10 +1724,13 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
          'd': '{}: {} contra {} de formulario'.format(cur['label'], money(cur['web']['inv'] / cur['web']['leads'] if cur['web']['leads'] else None),
                                                      money(cur['form']['inv'] / cur['form']['leads'] if cur['form']['leads'] else None)),
          'v': fx(cpl_r), 'o': 'objetivo: hasta 1,3×'},
-        {'s': estado_ratio(cpv_r), 't': 'Costo por venta del sitio (etapa 2)',
+        {'s': 'nd', 't': 'GA4 muestra los leads de Meta por campaña (etapa 1)',
+         'd': 'Hoy GA4 ve {} de {} leads de pauta del Excel. Depende de Smart'.format(num(cur['web']['ga4leads']), num(cur['web']['leads'])),
+         'v': '—', 'o': 'objetivo: sí'},
+        {'s': 'info', 't': 'Costo por venta del sitio (referencia)',
          'd': '{}: {} contra {}. Ventas del sitio: {}'.format(prev['label'], money(prev['web']['inv'] / prev['web']['ventas'] if prev['web']['ventas'] else None),
                                                               money(prev['form']['inv'] / prev['form']['ventas'] if prev['form']['ventas'] else None), num(prev['web']['ventas'])),
-         'v': fx(cpv_r), 'o': 'objetivo: hasta 1,3×'},
+         'v': fx(cpv_r), 'o': 'condición de etapa 2 a definir'},
         {'s': 'info', 't': 'Leads del sitio contra formulario', 'd': 'Se espera que baje al pasar inversión al sitio: no frena el avance',
          'v': pct(cur['web']['leads'] / cur['form']['leads'] * 100, 0) if cur['form']['leads'] else '—', 'o': cur['label']},
     ]
@@ -1740,7 +1760,7 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                     'wcpv': (winv / wv) if wv and k > 0 else None})
     datos = {'V': V, 'gate': gate, 'ahead': ahead, 'etapas': ETAPAS, 'ahora': ETAPA_ACTUAL,
              'share': [share(cur), share(prev)], 'evo': evo,
-             'curLabel': cur['label'], 'prevLabel': prev['label']}
+             'curLabel': cur['label'], 'prevLabel': prev['label'], 'post': POST_LEAD}
     js = json.dumps(datos, ensure_ascii=False).replace('</', '<\\/')
     sitio_extra = _ts_sitio_extra(mes_cur, mes_prev)
     traspaso = TS_CSS + TS_PAUTA_HTML + '<script>window.TS=' + js + ';</script>'
@@ -1885,17 +1905,26 @@ table.ts-side td.best{font-weight:700}
 #vista-sitio{display:none}
 body.modo-sitio .wrap > *{display:none}
 body.modo-sitio .wrap > #vista-sitio{display:block}
-.ts-detalle{margin:48px 0 20px;padding-top:18px;border-top:2px solid var(--color-fg)}
+.ts-detalle{margin:48px 0 12px;padding-top:18px;border-top:2px solid var(--color-fg)}
+.ts-head{font-size:1.6em;line-height:1.2;margin:0 0 6px;max-width:30em}
+.ts-do{font-size:.9em;margin:10px 0 0;padding:8px 12px;border-left:3px solid var(--ts-web);background:var(--color-panel);border-radius:0 6px 6px 0}
+.ts-do:empty{display:none}
+.ts-metodo{margin:8px 0 0;font-size:.85em;color:var(--color-fg-muted)}.ts-metodo summary{cursor:pointer;font-weight:600;color:var(--color-fg)}
+.ts-links{columns:2;column-gap:28px;font-size:.92em;padding-left:18px;margin:0 0 20px}.ts-links li{margin-bottom:4px;break-inside:avoid}
+@media(max-width:600px){.ts-links{columns:1}}
+.ts-post{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 14px;font-size:.92em}.ts-post b{font-weight:600}
 </style>"""
 
 TS_PAUTA_HTML = r"""<div class="ts-wrap" id="traspaso">
-  <h2 style="font-size:1.6em;margin-bottom:4px">Sitio web vs. formulario</h2>
+  <p class="eyebrow" style="margin-bottom:4px">Sitio web vs. formulario</p>
+  <h2 class="ts-head" id="ts-head"></h2>
   <p class="section-note" id="ts-lead"></p>
   <div class="ts-top">
     <div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-p-cerrado" aria-pressed="true"></button><button type="button" id="ts-p-curso" aria-pressed="false"></button></div>
-    <div class="ts-legend"><span><i class="ts-sw" style="background:var(--ts-web)"></i>Sitio web: Google, Oportunidades, Remarketing y Tráfico al sitio</span><span><i class="ts-sw" style="background:var(--ts-form)"></i>Formulario de Meta</span></div>
+    <div class="ts-legend"><span><i class="ts-sw" style="background:var(--ts-web)"></i>Sitio web, sin Filtrado de Leads (no pasa por el sitio): Google, Oportunidades, Remarketing y Tráfico al sitio</span><span><i class="ts-sw" style="background:var(--ts-form)"></i>Formulario de Meta</span></div>
   </div>
   <div class="ts-sec ts-g3" id="ts-vs"></div>
+  <p class="ts-do" id="ts-do-vs"></p>
   <section class="ts-sec">
     <h2>¿Podemos avanzar con el traspaso?</h2>
     <p class="section-note" id="ts-share"></p>
@@ -1909,35 +1938,64 @@ TS_PAUTA_HTML = r"""<div class="ts-wrap" id="traspaso">
       <div class="ts-key"><span><i class="ts-dot ts-ok"></i>Cumple</span><span><i class="ts-dot ts-warn"></i>Cerca del límite</span><span><i class="ts-dot ts-bad"></i>No cumple</span><span><i class="ts-dot ts-info"></i>Informativo</span><span><i class="ts-dot ts-nd"></i>Sin dato todavía</span></div>
       <div class="ts-verdict" id="ts-verdict"></div>
     </div>
+    <p class="ts-do"><b>Qué hacemos:</b> destrabar la medición con Smart (origen de cada lead y su venta en GA4). Sin eso no se puede pasar de etapa.</p>
   </section>
   <section class="ts-sec">
     <h2>Los dos embudos</h2>
     <p class="section-note" id="ts-fun-tag"></p>
     <div class="ts-g2" id="ts-funnels"></div>
-    <p class="note">Las sesiones del sitio no incluyen al formulario: esa persona nunca entra al sitio, deja sus datos dentro de Facebook o Instagram. En el sitio se compara solo lo de pauta. El ancho de cada barra es proporcional a la raíz del volumen, para que los pasos chicos se vean.</p>
+    <p class="note">Leads y ventas: Excel de Lu. Visitas: GA4 para Google y Meta para sus campañas.</p>
   </section>
   <section class="ts-sec">
     <h2>Lado a lado</h2>
     <div class="ts-panel dash-table-wrap"><table class="ts-side" id="ts-side"></table></div>
-    <p class="note">Inversión, leads y ventas: Excel de Lu. Remarketing y Tráfico al sitio, de Meta (no están en el Excel). Sesiones: GA4 (planilla de Tomás). Quedan afuera Filtrado de Leads y Orgánicas, que no pasan por el sitio, y las Campañas 1, 2 y 3 (terminal BYD).</p>
+    <p class="note">Inversión, leads y ventas: Excel de Lu (Remarketing y Tráfico al sitio, de Meta).</p>
   </section>
   <section class="ts-sec">
     <h2>Pauta por campaña</h2>
     <div class="ts-panel dash-table-wrap"><table class="ts-side" id="ts-camp"></table></div>
-    <p class="note">Visitas al sitio: GA4 para Google y visitas a la página registradas por Meta para sus campañas. Si una campaña trae muchas visitas y pocos leads, el problema es la calidad del tráfico, no el precio.</p>
+    <p class="note">Muchas visitas y pocos leads = problema de calidad del tráfico, no de precio.</p>
+    <p class="ts-do" id="ts-do-camp"></p>
+  </section>
+  <section class="ts-sec" id="post-lead">
+    <h2>Qué pasa con el lead</h2>
+    <p class="section-note" id="ts-post-tag"></p>
+    <div class="ts-panel"><div id="ts-post"></div></div>
+    <p class="note">Datos del panel de Smart y del Excel de Lu. El detalle está en la pestaña <a href="comercial.html">Comercial</a>.</p>
+    <p class="ts-do"><b>Qué hacemos:</b> el problema no es solo cuánto entra, también cuánto se pierde después. Que los asesores respondan a quien compra en menos de 30 días y armar un seguimiento para los que compran en 1 mes o más.</p>
   </section>
   <section class="ts-sec">
     <h2>Cómo viene el traspaso, mes a mes</h2>
     <div class="ts-g2"><div class="ts-panel"><b>Costo por lead</b><div class="ts-fig" id="ts-c1"></div></div><div class="ts-panel"><b>Costo por venta</b><div class="ts-fig" id="ts-c2"></div></div></div>
-    <p class="note">Excel de Lu (pestaña Resumen). Remarketing y Tráfico al sitio, de Meta, solo desde el mes anterior. El mes en curso (*) no tiene costo por venta: las ventas se cargan con demora.</p>
+    <p class="note">El mes en curso (*) no tiene costo por venta: las ventas se cargan con demora.</p>
+    <p class="ts-do"><b>Qué hacemos:</b> revisarlo con cada cierre de mes antes de mover más inversión al sitio.</p>
   </section>
+  <details class="ts-metodo">
+    <summary>Cómo se calcula</summary>
+    <ul>
+      <li>Sitio web = Google Ads + Meta Oportunidades + Remarketing + Tráfico al sitio. Quedan afuera Filtrado de Leads y Orgánicas (no pasan por el sitio) y las Campañas 1, 2 y 3 (terminal BYD). Formulario = Meta Formulario Por Marca.</li>
+      <li>Inversión, leads y ventas: Excel de Lu (INV x CONCE para el mes en curso, Resumen para el mes cerrado). Es la fuente oficial de leads y ventas. Remarketing y Tráfico al sitio no están en el Excel: su inversión y sus visitas salen de Meta.</li>
+      <li>Oportunidades y Remarketing van en una sola fila porque el Excel de Lu suma los leads de Remarketing a Oportunidades.</li>
+      <li>Visitas de pauta: sesiones de GA4 para Google (planilla de Tomás) y visitas a la página registradas por Meta para sus campañas, porque GA4 no separa Meta por campaña. Embudo y tabla usan el mismo total.</li>
+      <li>GA4 registra solo una parte de los leads de pauta del Excel (el resto llega sin origen). Por eso las conversiones se calculan con los leads del Excel.</li>
+      <li>La venta se lee sobre el último mes cerrado: las del mes en curso se cargan con demora. Con 2 o 3 ventas por mes en el sitio, cada venta mueve mucho los números.</li>
+      <li>El ancho de cada barra del embudo es proporcional a la raíz del volumen, para que los pasos chicos se vean.</li>
+    </ul>
+  </details>
   <h2 class="ts-detalle">Detalle para operar la pauta</h2>
+  <ul class="ts-links">
+    <li><a href="#senales">Cómo viene la cuenta</a></li><li><a href="#objetivo">Avance hacia el objetivo del mes</a></li>
+    <li><a href="#alertas">Campañas con gasto y cero resultados</a></li><li><a href="#meta">Meta Ads por campaña</a></li>
+    <li><a href="#google">Google Ads por campaña</a></li><li><a href="#canales">Leads por canal</a></li>
+    <li><a href="#trafico-web">Tráfico pago a la web</a></li><li><a href="#dealers">CPL por concesionario</a></li>
+    <li><a href="#evolucion">Evolución mes a mes</a></li>
+  </ul>
 </div>"""
 
 TS_SITIO_HTML = r"""<div id="vista-sitio">
   <header>
     <p class="eyebrow">BRUM — Sitio · Pulso (snapshot diario)</p>
-    <h1>Cómo navega la gente en el sitio</h1>
+    <h1 id="ts-s-head">Cómo navega la gente en el sitio</h1>
     <p class="lead">Todo el que entra al sitio, venga del canal que venga: qué camino usa y dónde se corta.</p>
     <p class="note">Datos actualizados: <b><!--UPDATED--></b>. Fuente: GA4 (planilla de Tomás).</p>
   </header>
@@ -1950,32 +2008,35 @@ TS_SITIO_HTML = r"""<div id="vista-sitio">
         <div class="ts-lab" style="margin-top:16px">De cada 100 visitas</div>
         <div class="ts-stack" id="ts-who-stack"></div>
         <div class="ts-key" id="ts-who-key"></div>
-        <p class="note">"Sin interacción" es la visita que se fue en menos de 10 segundos, sin ver una segunda página y sin hacer nada.</p>
+        <p class="note">Personas es aproximado: quien entra por más de un canal cuenta más de una vez. "Sin interacción" = se fue en menos de 10 segundos sin hacer nada.</p>
       </div>
       <div class="ts-panel">
         <div class="ts-lab">Personas que pasaron por cada parte del sitio</div>
         <div id="ts-who-parts" style="margin-top:12px"></div>
-        <p class="note">Cada barra cuenta a las personas que pasaron al menos una vez por esa parte. Si alguien entró a la home y después calculó la patente anual, aparece en las dos barras: por eso no se suman. Cuántas personas vieron alguna ficha llega con el evento brum_ver_auto.</p>
+        <p class="note">Quien pasó por dos partes aparece en las dos barras: no se suman.</p>
       </div>
     </div>
+    <p class="ts-do"><b>Qué hacemos:</b> la calculadora de patentamiento atrae más gente que el recomendador: probar usarla como puerta de entrada al recomendador y medir antes y después.</p>
   </section>
   <section class="ts-sec">
     <h2>Ruta del visitante</h2>
     <p class="section-note">Cada visita entra por una sola puerta, así que cada paso suma 100%: cuántas se quedan, por dónde entran los que se quedan, a dónde van desde la home y qué terminan haciendo.</p>
     <div class="ts-top"><div class="ts-seg" role="group" aria-label="Qué visitas"><button type="button" id="ts-r-todos" aria-pressed="true">Todas las visitas</button><button type="button" id="ts-r-pauta" aria-pressed="false">Solo pauta</button></div></div>
     <div class="ts-g2" id="ts-ruta"></div>
-    <p class="note">Visitas y "se quedaron": GA4 Canales. Puerta de entrada: pestaña "GA4 Llegadas" (visitas con interacción). Desde la home: pestaña "GA4 Navegación", páginas vistas justo después de la home. WhatsApp y lead: eventos de GA4. Solo pauta = Google pago y Meta pago (incluye Audience Network).</p>
+    <p class="note">GA4 (planilla de Tomás). Solo pauta = Google pago y Meta pago, con Audience Network.</p>
   </section>
   <section class="ts-sec">
     <h2>Catálogo vs. Recomendador IA</h2>
     <div class="ts-g2" id="ts-webfun"></div>
-    <p class="note">Incluye a todos los que entran, por pauta, orgánico o directo. "Tráfico directo a una ficha" son las visitas que entran directo a la ficha de un auto (desde un anuncio, Google o un link) sin pasar por el buscador: se muestran aparte porque no forman parte de este embudo. Se completa con la pestaña "GA4 Llegadas" de la planilla de Tomás. Los pasos rayados se completan con los eventos del nomenclador de Smart cuando estén en la planilla de Tomás.</p>
+    <p class="note">GA4 cuenta solo la página /recomendador, pero el chat también se usa desde la home y las fichas, y el 20/11 cambió qué cuenta como evento clave. Se está cruzando con el panel de Smart.</p>
+    <p class="ts-do"><b>Qué hacemos:</b> no sacar conclusiones sobre el recomendador hasta tener el cruce con el panel de Smart.</p>
   </section>
   <section class="ts-sec">
     <h2>Canal de ingreso y rebote</h2>
     <div class="ts-g2" id="ts-rebote" style="margin-bottom:14px"></div>
-    <div class="ts-panel"><div class="ts-crow ts-chead"><span>Canal</span><span class="ts-track" style="visibility:hidden"></span><span class="num">Sesiones</span><span class="num">Rebote</span><span class="num">Leads</span><span class="num">Conversión</span></div><div id="ts-canales"></div></div>
-    <p class="note">Rebote = visitas que se van sin interactuar. Verde por debajo de 40%, amarillo entre 40% y 55%, rojo arriba de 55%. Leads = brum_lead_crm en GA4. "Sin asignar": leads que llegan a GA4 sin la visita atada (pedido a Smart).</p>
+    <div class="ts-panel"><div class="ts-crow ts-chead"><span>Canal</span><span class="ts-track" style="visibility:hidden"></span><span class="num">Sesiones</span><span class="num">Rebote</span><span class="num">Leads GA4</span><span class="num">Conversión</span></div><div id="ts-canales"></div></div>
+    <p class="note">Leads en GA4 (brum_lead_crm): sirve para comparar canales; el dato oficial de leads es el Excel de Lu. La conversión de cada canal queda baja porque parte de los leads llega "Sin asignar".</p>
+    <p class="ts-do" id="ts-do-canal"></p>
   </section>
   <!--SITIO_EXTRA-->
 </div>"""
@@ -2011,13 +2072,19 @@ TS_JS = r"""<script>
   $('ts-vs').innerHTML=card(true,'Costo por venta',cl?pesos(wv):'—',cl?pesos(fv):'—',cl?(wv&&fv?(wv>fv?'Cada venta del sitio costó '+pct((wv/fv-1)*100)+' más':'Cada venta del sitio costó '+pct((1-wv/fv)*100)+' menos'):'Sin ventas suficientes'):'Se lee con el mes cerrado')+
    card(false,'Conversión de lead a venta',cl?pct(wr):'—',cl?pct(fr):'—',cl?fmt(w.ventas)+' ventas del sitio contra '+fmt(f.ventas)+' del formulario':'Se lee con el mes cerrado')+
    card(false,'Costo por lead',full(wc),full(fc),wc&&fc?'El lead del sitio cuesta '+(wc/fc).toLocaleString('es-AR',{maximumFractionDigits:2})+' veces el de formulario':'');
-  $('ts-lead').textContent=cl?'Último mes cerrado: acá se lee la venta. Con 2 o 3 ventas por mes en el sitio, cada venta mueve mucho los números.':'Mes en curso: el costo por lead ya se puede leer; las ventas del mes se cargan con demora.';
+  var veces=function(r){return r.toLocaleString('es-AR',{maximumFractionDigits:1})};
+  var mesTxt=d.label.split(' · ')[0].toLowerCase();
+  $('ts-head').textContent=cl?(wv&&fv?(wv>=fv?'En '+mesTxt+', cada venta del sitio costó '+veces(wv/fv)+' veces lo que una del formulario':'En '+mesTxt+', cada venta del sitio costó '+pct((1-wv/fv)*100)+' menos que una del formulario'):'En '+mesTxt+' el sitio no tuvo ventas suficientes para comparar'):(wc&&fc?'En '+mesTxt+', cada lead del sitio cuesta '+veces(wc/fc)+' veces el del formulario':'Sitio web vs. formulario');
+  $('ts-lead').textContent=cl?'Con pocas ventas por mes en el sitio, cada venta mueve mucho el número.':'Las ventas del mes se cargan con demora: en el mes en curso se lee el costo por lead.';
+  $('ts-do-vs').innerHTML=wc&&fc?'<b>Qué hacemos:</b> '+(wc/fc<=1.3?'el lead del sitio está dentro del límite (hasta 1,3 veces el de formulario): se puede sumar inversión al sitio de a poco, mirando la venta.':'todavía no sumar inversión al sitio: el lead del sitio cuesta más de 1,3 veces el de formulario.'):'';
+  $('ts-do-camp').innerHTML='<b>Qué hacemos:</b> sacar Audience Network de Oportunidades y Remarketing (etapa 1 del plan): trae visitas que casi no dejan leads.';
   $('ts-fun-tag').textContent=d.label+' · sin Campañas 1, 2 y 3 (terminal BYD)';
-  $('ts-funnels').innerHTML=funnel('Sitio web','var(--ts-web)','Inversión '+pesos(w.inv),[{l:'Sesiones del sitio: orgánicas + pauta',v:w.ses||null},{l:'Sesiones de pauta (Google y Meta al sitio)',v:w.pauta||null,pass:'de las sesiones del sitio son de pauta'},{l:'Leads de pauta',v:w.leads,pass:'de las sesiones de pauta deja sus datos'},{l:'Ventas de pauta',v:w.ventas,pass:'de los leads de pauta compra'}],[['Costo por lead',full(wc)],['Costo por venta',cl?pesos(wv):'Se lee con el mes cerrado']])+
-   funnel('Formulario','var(--ts-form)','Inversión '+pesos(f.inv),[{l:'Abrieron el formulario (clics)',v:f.clics||null},{l:'Leads del formulario',v:f.leads,pass:'de los que abren el formulario lo completa'},{l:'Ventas del formulario',v:f.ventas,pass:'de los leads del formulario compra'}],[['Costo por lead',full(fc)],['Costo por venta',cl?pesos(fv):'Se lee con el mes cerrado']]);
-  var rows=[['Inversión',full(w.inv),full(f.inv),''],['Llegadas (sesiones de pauta / clics al formulario)',w.pauta?fmt(w.pauta):'—',f.clics?fmt(f.clics):'—',''],['Leads',fmt(w.leads),fmt(f.leads),''],['Costo por lead',full(wc),full(fc),wc&&fc?(wc<fc?'w':'f'):''],['Ventas',fmt(w.ventas),fmt(f.ventas),''],['Conversión lead a venta',cl?pct(wr):'—',cl?pct(fr):'—',cl&&wr!=null&&fr!=null?(wr>fr?'w':'f'):''],['Costo por venta',cl?full(wv):'—',cl?full(fv):'—',cl&&wv&&fv?(wv<fv?'w':'f'):'']];
+  $('ts-funnels').innerHTML=funnel('Sitio web','var(--ts-web)','Inversión '+pesos(w.inv),[{l:'Visitas de pauta al sitio · GA4 y Meta',v:w.pauta||null},{l:'Leads de pauta · Excel de Lu',v:w.leads,pass:'de las visitas deja sus datos'},{l:'Ventas de pauta · Excel de Lu',v:w.ventas,pass:'de los leads compra'}],[['Costo por lead',full(wc)],['Costo por venta',cl?pesos(wv):'Se lee con el mes cerrado']])+
+   funnel('Formulario','var(--ts-form)','Inversión '+pesos(f.inv),[{l:'Abrieron el formulario · clics en Meta',v:f.clics||null},{l:'Leads del formulario · Excel de Lu',v:f.leads,pass:'de los que abren el formulario lo completa'},{l:'Ventas del formulario · Excel de Lu',v:f.ventas,pass:'de los leads compra'}],[['Costo por lead',full(fc)],['Costo por venta',cl?pesos(fv):'Se lee con el mes cerrado']]);
+  var rows=[['Inversión',full(w.inv),full(f.inv),''],['Llegadas (visitas de pauta / clics al formulario)',w.pauta?fmt(w.pauta):'—',f.clics?fmt(f.clics):'—',''],['Leads',fmt(w.leads),fmt(f.leads),''],['Costo por lead',full(wc),full(fc),wc&&fc?(wc<fc?'w':'f'):''],['Ventas',fmt(w.ventas),fmt(f.ventas),''],['Conversión lead a venta',cl?pct(wr):'—',cl?pct(fr):'—',cl&&wr!=null&&fr!=null?(wr>fr?'w':'f'):''],['Costo por venta',cl?full(wv):'—',cl?full(fv):'—',cl&&wv&&fv?(wv<fv?'w':'f'):'']];
   $('ts-side').innerHTML='<thead><tr><th>'+esc(d.label)+'</th><th style="color:var(--ts-web)">Sitio web</th><th style="color:var(--ts-form)">Formulario</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="'+(r[3]==='w'?'best':'')+'">'+r[1]+'</td><td class="'+(r[3]==='f'?'best':'')+'">'+r[2]+'</td></tr>'}).join('')+'</tbody>';
   $('ts-camp').innerHTML='<thead><tr><th>Campaña · '+esc(d.label)+'</th><th>Inversión</th><th>Visitas al sitio</th><th>Leads</th><th>CPL</th><th>Ventas</th><th>Costo por venta</th></tr></thead><tbody>'+d.camp.map(function(c){var sub=c[0].charAt(0)==='·';return '<tr'+(sub?' style="color:var(--color-fg-muted)"':'')+'><td>'+esc(c[0])+(c[5]?'<br><small style="color:var(--color-fg-muted)">'+esc(c[5])+'</small>':'')+'</td><td>'+pesos(c[1])+'</td><td>'+(c[2]?fmt(c[2]):'—')+'</td><td>'+(c[3]==null?'—':fmt(c[3]))+'</td><td>'+(c[3]?full(c[1]/c[3]):'—')+'</td><td>'+(c[4]==null?'—':fmt(c[4]))+'</td><td>'+(c[4]&&cl?pesos(c[1]/c[4]):'—')+'</td></tr>'}).join('')+'</tbody>';
+  if(T.post&&$('ts-post')){$('ts-post-tag').textContent='Pestaña Comercial · '+T.post.periodo;$('ts-post').innerHTML='<div class="ts-post">'+T.post.items.map(function(x){return '<b>'+esc(x[0])+'</b><span>'+esc(x[1])+'</span>'}).join('')+'</div>'}
   ['cerrado','curso'].forEach(function(x){$('ts-p-'+x).setAttribute('aria-pressed',x===key);var b=$('ts-s-'+x);if(b)b.setAttribute('aria-pressed',x===key)});
   sitio(key);
  };
@@ -2044,6 +2111,10 @@ TS_JS = r"""<script>
   $('ts-webfun').innerHTML=funnel('Catálogo','var(--ts-web)','Buscador (/buscar), marcas y fichas de autos · '+d.label,[{l:'Personas en el buscador',v:R.cat||null},{l:'Vieron una ficha · brum_ver_auto',v:R.verauto},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.wacat},{l:'Lead en el CRM · brum_lead_crm',v:R.leadcat}],[['Tráfico directo a una ficha',R.fichadir==null?'pendiente':fmt(R.fichadir)+' visitas']])+
    funnel('Recomendador IA','var(--ts-web)','Guía con el asesor IA (/recomendador) · '+d.label,[{l:'Personas en el recomendador',v:R.recu||null},{l:'Empezaron la charla · brum_chat_inicio',v:R.chatini},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.warec},{l:'Lead en el CRM · brum_lead_crm',v:R.leadrec}]);
   var rb=function(s,e){return (1-e/s)*100},rc=function(v){return v>=55?'var(--s-bad)':v>=40?'var(--s-warn)':'var(--s-ok)'};
+  var cf=function(pre){var c=d.canales.filter(function(x){return x[0].indexOf(pre)===0})[0];return c&&c[1]?rb(c[1],c[4]):null};
+  var rg=cf('Google pago'),rm=cf('Meta pago · Facebook'),ra=cf('Meta pago · Audience');
+  if($('ts-s-head'))$('ts-s-head').textContent=rg!=null&&rm!=null&&rg<rm?'Google pago es el tráfico que más se queda: '+pct(rg)+' de rebote contra '+pct(rm)+' de Meta pago':'Cómo navega la gente en el sitio';
+  $('ts-do-canal').innerHTML=rg!=null&&rm!=null?'<b>Qué hacemos:</b> para llevar gente al sitio, priorizar Google y Facebook/Instagram'+(ra!=null?'; Audience Network rebota '+pct(ra)+'.':'.'):'';
   var cm=Math.max.apply(null,d.canales.map(function(c){return c[1]}).concat([1]));
   $('ts-canales').innerHTML=d.canales.length?d.canales.map(function(c){return '<div class="ts-crow"><span>'+esc(c[0])+'</span><span class="ts-track"><span class="ts-bar'+(c[3]==='w'?'':c[3]==='u'?' unk':' q')+'" style="width:'+(c[1]/cm*100)+'%"></span></span><span class="num">'+fmt(c[1])+'</span><span class="num" style="color:'+(c[1]?rc(rb(c[1],c[4])):'')+';font-weight:600">'+(c[1]?pct(rb(c[1],c[4])):'—')+'</span><span class="num">'+fmt(c[2])+'</span><span class="num"><b>'+(c[3]==='u'||!c[1]?'—':pct(c[2]/c[1]*100))+'</b></span></div>'}).join(''):'<p class="note">Sin datos de GA4 en la planilla de Tomás.</p>';
   var sum=function(fl){return d.canales.filter(fl).reduce(function(a,c){return [a[0]+c[1],a[1]+c[4]]},[0,0])};
