@@ -1816,14 +1816,14 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
     js = json.dumps(datos, ensure_ascii=False).replace('</', '<\\/')
     sitio_extra = _ts_sitio_extra(mes_cur, mes_prev)
     traspaso = TS_CSS + TS_PAUTA_HTML + '<script>window.TS=' + js + ';</script>'
-    # 14/12: Tomás corta cada pestaña en 3.000 filas. Si una llega al tope, faltan filas (las más chicas)
-    # y los totales quedan por debajo: se avisa en la página en vez de mostrarlos como completos.
+    # 14/12: la tarea diaria lee hasta 20.000 filas por pestaña (Tomás sacó su tope de 3.000). Si una llega
+    # a ese máximo, faltan filas (las más chicas) y los totales quedan por debajo: se avisa en la página.
     cortadas = [n for n, f in (('GA4 Eventos', 'ga4_eventos.json'), ('GA4 Llegadas', 'ga4_llegadas.json'),
                                ('GA4 Navegación', 'ga4_navegacion.json'), ('GA4 Llegadas y acciones', 'ga4_llegadas_acciones.json'))
-                if len(load_optional(f, [])) - 1 >= 2999]
+                if len(load_optional(f, [])) - 1 >= 19999]
     aviso = ''
     if cortadas:
-        aviso = ('<p class="note warn-note"><b>Datos de GA4 incompletos:</b> {} llegaron al tope de 3.000 filas de la planilla de Tomás. '
+        aviso = ('<p class="note warn-note"><b>Datos de GA4 incompletos:</b> {} llegaron al máximo de 20.000 filas que lee el tablero. '
                  'Faltan las filas más chicas, así que algunos totales (leads por canal, WhatsApp, puertas de entrada) quedan por debajo '
                  'del real.</p>').format(', '.join('"{}"'.format(c) for c in cortadas))
         if 'GA4 Eventos' in cortadas:
