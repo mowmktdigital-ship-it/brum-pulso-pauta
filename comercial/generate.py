@@ -245,6 +245,28 @@ def tabla_tipo(sem):
             f'<th class="num">% que escribió</th></tr></thead><tbody>{filas}</tbody></table></div>')
 
 
+def tabla_calidad(sem):
+    tp = sem.get('tipo')
+    if not tp or not any(tp.get(c, {}).get('estrellas') for c in ('consulta', 'charla')):
+        return ('<p class="note">Se completa con la próxima actualización diaria: desde el 14/12 el panel separa la intención '
+                'de compra por tipo de pre-lead.</p>')
+    filas = ''
+    for k, stars, label in ESTRELLAS:
+        celdas = ''
+        for clave in ('consulta', 'charla'):
+            d = tp.get(clave, {})
+            e = d.get('estrellas', {}).get(k, {})
+            tot = sum(e.get(c, 0) for c in ('escribieron', 'tocaron_no_escribieron', 'sin_contactar'))
+            celdas += (f'<td class="num">{num(tot)} <span class="ref">{pct(ratio(tot, d.get("n", 0)))}</span></td>'
+                       f'<td class="num strong">{pct(ratio(e.get("escribieron", 0), tot))}</td>')
+        strong = ' class="strong"' if k == '3' else ''
+        filas += f'<tr><td{strong}>{stars} <span class="ref">{esc(label)}</span></td>{celdas}</tr>'
+    return ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Intención de compra</th>'
+            '<th class="num">Consultas por ficha</th><th class="num">% que escribió</th>'
+            '<th class="num">Charlas con la IA</th><th class="num">% que escribió</th></tr></thead>'
+            f'<tbody>{filas}</tbody></table></div>')
+
+
 def barras_concesionarios(filas):
     out = ''
     for f in filas:
@@ -414,6 +436,7 @@ def construir(panel, excel, notas, ahora, objetivos=None):
         senales=''.join(sig),
         tabla_atencion=tabla_atencion(ult),
         tabla_tipo=tabla_tipo(ult),
+        tabla_calidad=tabla_calidad(ult),
         minis=minis,
         n_semanas=len(semanas),
         conc_barras=barras_concesionarios(conc),
@@ -586,6 +609,10 @@ TEMPLATE = r"""<!doctype html>
     <p class="section-note">El panel de Smart cuenta como pre-lead tanto la charla con la IA como la consulta que no tiene mensajes de chat
       (casi seguro, el botón de WhatsApp de la ficha de una unidad; a confirmar con Smart). Última semana ({rango}).</p>
     {tabla_tipo}
+    <h3 style="font-family: var(--font-serif); font-weight: 400; font-size: 1.05em; margin: 18px 0 6px">Calidad del lead por origen</h3>
+    <p class="section-note">Intención de compra que declara cada pre-lead, y qué parte de cada grupo escribió a un asesor. Con intención parecida,
+      la diferencia en el paso a WhatsApp habla del recorrido, no de la calidad de la persona.</p>
+    {tabla_calidad}
   </section>
 
   <section id="evolucion">

@@ -15,7 +15,7 @@
     const filas = [...t.content.querySelectorAll('tbody tr')];
     const vacio = () => ({ escribieron: 0, tocaron_no_escribieron: 0, sin_contactar: 0 });
     const out = { desde, hasta, charlas: filas.length, estrellas: { '3': vacio(), '2': vacio(), '1': vacio(), '0': vacio() }, handoff_enviados: 0, con_origen: 0 };
-    const tipoVacio = () => ({ n: 0, escribieron: 0, tocaron_no_escribieron: 0, sin_contactar: 0, tres: 0 });
+    const tipoVacio = () => ({ n: 0, escribieron: 0, tocaron_no_escribieron: 0, sin_contactar: 0, tres: 0, estrellas: { '3': vacio(), '2': vacio(), '1': vacio(), '0': vacio() } });
     // 14/12: el panel mezcla charlas con la IA (con mensajes) y consultas sin charla (0 mensajes,
     // casi seguro el botón de WhatsApp de la ficha). Se cuentan por separado.
     out.tipo = { charla: tipoVacio(), consulta: tipoVacio() };
@@ -28,7 +28,7 @@
       (out.estrellas[n] || out.estrellas['0'])[k]++;
       const msgs = td[5] ? (parseInt(td[5].textContent, 10) || 0) : 0;
       const tp = out.tipo[msgs > 0 ? 'charla' : 'consulta'];
-      tp.n++; tp[k]++; if (n === '3') tp.tres++;
+      tp.n++; tp[k]++; if (n === '3') tp.tres++; (tp.estrellas[n] || tp.estrellas['0'])[k]++;
       const ho = td[7] ? td[7].textContent : '';
       if (!/Enviar hand off/.test(ho)) out.handoff_enviados++;
       const vino = td[4] ? td[4].textContent.trim() : '';
