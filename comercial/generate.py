@@ -358,7 +358,7 @@ def construir(panel, excel, notas, ahora, objetivos=None):
     ho_estado = 'ok' if ult['handoff'] > 0 else 'warn'
     sig.append(sig_card(
         '¿Usamos el hand off del panel?', ho_estado, num(ult['handoff']), 'hand off enviados en la semana',
-        f'Sobre {num(ult["charlas"])} charlas ({rango})',
+        f'Sobre {num(ult["charlas"])} pre-leads ({rango})',
         f'Semana anterior: {num(ant["handoff"])}' if ant else None,
         'El hand off le muestra a la persona un mensaje en el chat para seguir por WhatsApp con un asesor',
         etiqueta='En uso' if ult['handoff'] > 0 else 'Sin uso'))
@@ -643,7 +643,7 @@ TEMPLATE = r"""<!doctype html>
     <h2>Leads para nutrir</h2>
     <div class="kpis">
       <div class="kpi-card"><span class="kpi-label">Compran en 1 mes o más</span><span class="kpi-value">{nutrir}</span>
-        <span class="kpi-sub">{nutrir_pct} de {charlas4} charlas · {d4}</span></div>
+        <span class="kpi-sub">{nutrir_pct} de {charlas4} pre-leads · {d4}</span></div>
       <div class="kpi-card"><span class="kpi-label">Qué hacemos con ellos</span>
         <span class="kpi-sub">Son personas que todavía no están para comprar. La propuesta es acompañarlas con contenido
         hasta que estén listas, y contactar a los leads 30 días después del hand off al concesionario para saber si compraron.</span></div>
@@ -666,12 +666,12 @@ TEMPLATE = r"""<!doctype html>
     <details class="methodology">
       <summary>Cómo se construye este pulso</summary>
       <ul>
-        <li><b>Atención y charlas:</b> lista de pre-leads del panel de Smart Chatting, por semana de 7 días. "Escribieron" = la persona siguió por WhatsApp (tiene lead en el CRM); "tocaron el botón y no escribieron" y "sin contactar" salen de la misma lista. Solo se publican totales: ningún dato de personas.</li>
+        <li><b>Atención y pre-leads:</b> lista de pre-leads del panel de Smart Chatting, por semana de 7 días. "Escribieron" = la persona siguió por WhatsApp (tiene lead en el CRM); "tocaron el botón y no escribieron" y "sin contactar" salen de la misma lista. Solo se publican totales: ningún dato de personas.</li>
         <li><b>Compradores inmediatos:</b> los que dijeron en la charla que compran en menos de 30 días (3 estrellas). Semáforo propuesto, a validar con Brum: verde desde {atencion_verde}% que escribe a un asesor, amarillo desde {atencion_amarillo}%, rojo debajo.</li>
         <li><b>Objetivo de leads:</b> fila TOTAL de la hoja "INV x CONCE Proyeccion" del Excel de seguimiento. Usa la misma proyección y los mismos umbrales que la pestaña Pauta (verde desde {proy_verde}%, amarillo desde {proy_amarillo}%), para que las dos pestañas muestren el mismo número.</li>
         <li><b>Concesionarios:</b> proyección a fin de mes contra el objetivo de cada uno. Atrasado = menos del {atrasado}% del objetivo, el mismo criterio que Pauta.</li>
-        <li><b>Leads para nutrir:</b> charlas de las últimas 4 semanas que dijeron comprar en 1 mes o más (1 y 2 estrellas).</li>
-        <li><b>Qué sumamos próximamente:</b> el origen de cada lead en el CRM (esta semana, {con_origen} charlas lo traen), el estado de venta de cada lead para medir conversión por canal, y las sesiones del sitio de GA4 para completar el funnel.</li>
+        <li><b>Leads para nutrir:</b> pre-leads de las últimas 4 semanas que dijeron comprar en 1 mes o más (1 y 2 estrellas).</li>
+        <li><b>Qué sumamos próximamente:</b> el origen de cada lead en el CRM (esta semana, {con_origen} pre-leads lo traen), el estado de venta de cada lead para medir conversión por canal, y las sesiones del sitio de GA4 para completar el funnel.</li>
       </ul>
     </details>
   </section>
