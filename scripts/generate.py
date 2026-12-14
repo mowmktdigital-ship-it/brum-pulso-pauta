@@ -1521,31 +1521,36 @@ def _ts_canales_mes(canales, eventos, mes):
     return g
 
 
+NO_SET = ('', '(not set)', 'not set', '(none)')
+
+
 def _ts_recorrido(eventos, mes):
-    """Pasos de Catálogo y Recomendador desde "GA4 Eventos". Si la pestaña trae la página del
-    evento, WhatsApp y lead se separan por camino (página /recomendador = recomendador);
-    si no, quedan pendientes. None = todavía no hay dato."""
+    """Pasos de Catálogo y Recomendador desde "GA4 Eventos" (Smart, 14/12):
+    - WhatsApp del catálogo = brum_unidad_whatsapp (botón de la ficha de una unidad);
+      WhatsApp del recomendador = brum_chat_whatsapp (sale del chat).
+    - Leads: se separan con la columna "Recorrido" (catalogo | recomendador), que existe desde el 14/12.
+      Lo que llega sin recorrido no se asigna. None = todavía no hay dato."""
     ev = {}
-    con_pagina = False
+    lead = {'cat': 0, 'rec': 0}
+    hay_rec = False
     for r in eventos:
         if _ts_mes(r) != mes:
             continue
         n = str(_ts_col(r, 'evento')).strip()
-        p = str(_ts_col(r, 'pagina')).strip()
-        if p:
-            con_pagina = True
-        camino = 'rec' if p.startswith('/recomendador') else 'cat'
         c = parse_num(_ts_col(r, 'cantidad')) or 0
-        ev[(n, None)] = ev.get((n, None), 0) + c
-        ev[(n, camino)] = ev.get((n, camino), 0) + c
-    def v(n, camino=None):
-        if camino and not con_pagina:
-            return None
-        return ev.get((n, camino)) if (n, None) in ev else None
-    wa = lambda c: (v('brum_whatsapp', c) or 0) + (v('brum_chat_whatsapp', c) or 0) if con_pagina and (('brum_whatsapp', None) in ev or ('brum_chat_whatsapp', None) in ev) else None
+        p = str(_ts_col(r, 'pagina')).strip()
+        if n == 'brum_chat_inicio' and p and p not in NO_SET and not p.startswith('/recomendador'):
+            n = 'brum_chat_inicio_otra'
+        ev[n] = ev.get(n, 0) + c
+        if n == 'brum_lead_crm':
+            rc = str(_ts_col(r, 'recorrido')).strip().lower()
+            if rc not in NO_SET:
+                hay_rec = True
+                lead['rec' if rc.startswith('recomend') else 'cat'] += c
+    v = lambda n: ev.get(n)
     return {'verauto': v('brum_ver_auto'), 'chatini': v('brum_chat_inicio'),
-            'wacat': wa('cat'), 'warec': wa('rec'),
-            'leadcat': v('brum_lead_crm', 'cat'), 'leadrec': v('brum_lead_crm', 'rec')}
+            'wacat': v('brum_unidad_whatsapp'), 'warec': v('brum_chat_whatsapp'),
+            'leadcat': lead['cat'] if hay_rec else None, 'leadrec': lead['rec'] if hay_rec else None}
 
 
 def _ts_mes_ant(y, m):
@@ -1613,7 +1618,7 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                     continue
                 n = str(_ts_col(r, 'evento')).strip()
                 c = parse_num(_ts_col(r, 'cantidad')) or 0
-                if n in ('brum_whatsapp', 'brum_chat_whatsapp'):
+                if n in ('brum_whatsapp', 'brum_chat_whatsapp', 'brum_unidad_whatsapp'):
                     wa += c
                 elif n == 'brum_ver_auto':
                     ver += c
@@ -1811,12 +1816,26 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
     js = json.dumps(datos, ensure_ascii=False).replace('</', '<\\/')
     sitio_extra = _ts_sitio_extra(mes_cur, mes_prev)
     traspaso = TS_CSS + TS_PAUTA_HTML + '<script>window.TS=' + js + ';</script>'
-    sitio = TS_SITIO_HTML.replace('<!--SITIO_EXTRA-->', sitio_extra).replace('<!--UPDATED-->', esc(updated_at)) + TS_JS
+    # 14/12: Tomás corta cada pestaña en 3.000 filas. Si una llega al tope, faltan filas (las más chicas)
+    # y los totales quedan por debajo: se avisa en la página en vez de mostrarlos como completos.
+    cortadas = [n for n, f in (('GA4 Eventos', 'ga4_eventos.json'), ('GA4 Llegadas', 'ga4_llegadas.json'),
+                               ('GA4 Navegación', 'ga4_navegacion.json'), ('GA4 Llegadas y acciones', 'ga4_llegadas_acciones.json'))
+                if len(load_optional(f, [])) - 1 >= 2999]
+    aviso = ''
+    if cortadas:
+        aviso = ('<p class="note warn-note"><b>Datos de GA4 incompletos:</b> {} llegaron al tope de 3.000 filas de la planilla de Tomás. '
+                 'Faltan las filas más chicas, así que algunos totales (leads por canal, WhatsApp, puertas de entrada) quedan por debajo '
+                 'del real.</p>').format(', '.join('"{}"'.format(c) for c in cortadas))
+        if 'GA4 Eventos' in cortadas:
+            traspaso = traspaso.replace('<section class="ts-sec">', aviso + '<section class="ts-sec">', 1)
+    sitio = TS_SITIO_HTML.replace('<!--AVISO-->', aviso).replace('<!--SITIO_EXTRA-->', sitio_extra).replace('<!--UPDATED-->', esc(updated_at)) + TS_JS
     return traspaso, sitio
 
 
-def _ts_tabla_html(rows, cols, top=15, orden=None, filtro=None):
+def _ts_tabla_html(rows, cols, top=15, orden=None, filtro=None, claves=None):
     rows = [r for r in rows if not filtro or filtro(r)]
+    if claves:  # parámetros registrados el 14/12: antes llegan como "(not set)"
+        rows = [r for r in rows if any(str(_ts_col(r, k)).strip().lower() not in NO_SET for k in claves)]
     if orden:
         rows.sort(key=lambda r: -(parse_num(_ts_col(r, orden)) or 0))
     rows = rows[:top]
@@ -1833,7 +1852,7 @@ def _ts_sitio_extra(mes_cur, mes_prev):
         if cuerpo:
             return '<section class="ts-sec"><h2>{}</h2><p class="section-note">{}</p>{}</section>'.format(titulo, que, cuerpo)
         return ('<section class="ts-sec"><h2>{}</h2><div class="ts-pend"><b>Pendiente de datos.</b> {} '
-                '<span>Se completa cuando esté la pestaña "{}" en la planilla de Tomás.</span></div></section>').format(titulo, que, pedido)
+                '<span>Se completa con la pestaña "{}" de la planilla de Tomás. Los datos de búsquedas, autos y charla se registran desde el 14/12.</span></div></section>').format(titulo, que, pedido)
     def del_mes(nombre):
         t = _ts_tabla(load_optional(nombre, []))
         cur = [r for r in t if _ts_mes(r) == mes_cur]
@@ -1846,13 +1865,13 @@ def _ts_sitio_extra(mes_cur, mes_prev):
     out = ''
     out += bloque('Búsquedas sin resultados', 'Lo que la gente busca en el catálogo y no encuentra: modelos sin cargar, otras formas de escribirlos o categorías que faltan.',
                   _ts_tabla_html(busq, [('Texto buscado', ('texto',)), ('Búsquedas', ('cantidad',)), ('Personas', ('usuarios',))],
-                                 orden='cantidad', filtro=lambda r: (parse_num(_ts_col(r, 'resultados')) or 0) == 0), 'GA4 Búsquedas')
+                                 orden='cantidad', claves=['texto'], filtro=lambda r: str(_ts_col(r, 'resultados')).strip() == '0'), 'GA4 Búsquedas')
     out += bloque('Autos más vistos contra más consultados', 'Una ficha muy vista y poco consultada tiene un problema en la ficha; una poco vista y muy consultada conviene empujarla con pauta.',
                   _ts_tabla_html(autos, [('Evento', ('evento',)), ('Marca', ('marca',)), ('Modelo', ('modelo',)), ('Cantidad', ('cantidad',)), ('Personas', ('usuarios',))],
-                                 top=25, orden='cantidad'), 'GA4 Autos')
+                                 top=25, orden='cantidad', claves=['modelo']), 'GA4 Autos')
     out += bloque('Dónde se corta el recomendador', 'En qué respuesta abandona la gente la charla, cuántos dicen estar decididos y por qué piden hablar con una persona.',
                   _ts_tabla_html(reco, [('Evento', ('evento',)), ('Turno', ('turno',)), ('Decidido', ('decidido',)), ('Motivo', ('motivo',)), ('Cantidad', ('cantidad',)), ('Personas', ('usuarios',))],
-                                 top=25, orden='cantidad'), 'GA4 Recomendador')
+                                 top=25, orden='cantidad', claves=['turno', 'decidido', 'motivo']), 'GA4 Recomendador')
     lleg_html = _ts_tabla_html(lleg, [('Página de llegada', ('pagina',)), ('Sesiones', ('sesiones',)), ('Con interacción', ('sesiones con',)), ('Eventos clave', ('eventos',))], orden='sesiones')
     out += bloque('Por dónde entra la gente', 'Las páginas por las que llega la gente y cuántas visitas se quedan. Una página con muchas llegadas y poca interacción pierde gente apenas entra.',
                   lleg_html, 'GA4 Llegadas')
@@ -2046,6 +2065,7 @@ TS_SITIO_HTML = r"""<div id="vista-sitio">
     <p class="lead">Todo el que entra al sitio, venga del canal que venga: qué camino usa y dónde se corta.</p>
     <p class="note">Datos actualizados: <b><!--UPDATED--></b>. Fuente: GA4 (planilla de Tomás).</p>
   </header>
+  <!--AVISO-->
   <div class="ts-top"><div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-s-cerrado" aria-pressed="true"></button><button type="button" id="ts-s-curso" aria-pressed="false"></button></div></div>
   <section class="ts-sec">
     <h2>¿Quiénes entraron al sitio y qué hicieron?</h2>
@@ -2146,7 +2166,7 @@ TS_JS = r"""<script>
   h+=box('2. Los que se quedaron entraron por',ent&&entT?rows(ent,entT):pend('Por qué página entró cada visita: la home, la ficha de un auto (Oportunidades y Remarketing llevan directo) u otras puertas.','GA4 Llegadas'));
   h+=box('3. Desde la home fueron a (de cada 100 clics)',nav&&navT?rows(nav,navT):pend('A dónde va la gente después de la home: buscador, una ficha, el recomendador, una marca o herramientas.','GA4 Navegación'));
   var k=function(l,v,say){return '<div class="ts-rrow"><span>'+esc(l)+'</span><span class="note" style="margin:0">'+esc(say)+'</span><span class="num"><b>'+(v==null?'pendiente':fmt(v))+'</b></span></div>'};
-  h+=box('4. Qué terminaron haciendo',k('Vieron un auto',R.ver,'brum_ver_auto')+k('Pasaron a WhatsApp',R.wa,'brum_whatsapp')+k('Dejaron un lead',R.lead,'brum_lead_crm')+'<p class="note">Cantidad de eventos del mes. "Vieron un auto" llega cuando Smart cargue brum_ver_auto.</p>');
+  h+=box('4. Qué terminaron haciendo',k('Vieron un auto',R.ver,'brum_ver_auto')+k('Pasaron a WhatsApp',R.wa,'ficha y chat')+k('Dejaron un lead',R.lead,'brum_lead_crm')+'<p class="note">Cantidad de eventos del mes.</p>');
   el.innerHTML=h};
  var sitio=function(key){if(!$('ts-canales'))return;sKey=key;ruta();var d=T.V[key],W=d.who,ne=W.ses-W.eng;
   $('ts-who-users').textContent=W.users?'≈'+fmt(W.users):'—';$('ts-who-ses').textContent=W.ses?fmt(W.ses):'—';
@@ -2155,8 +2175,8 @@ TS_JS = r"""<script>
   var pm=Math.max.apply(null,W.parts.map(function(p){return p[1]}).concat([1]));
   $('ts-who-parts').innerHTML=W.parts.length?W.parts.map(function(p){return '<div class="ts-prow"><span>'+esc(p[0])+'</span><span class="ts-track"><span class="ts-bar" style="width:'+(p[1]/pm*100)+'%"></span></span><span class="num">'+fmt(p[1])+'</span></div>'}).join(''):'<p class="note">Sin datos de páginas en la planilla de Tomás.</p>';
   var R=d.rec;
-  $('ts-webfun').innerHTML=funnel('Catálogo','var(--ts-web)','Buscador (/buscar), marcas y fichas de autos · '+d.label,[{l:'Personas en el buscador',v:R.cat||null},{l:'Vieron una ficha · brum_ver_auto',v:R.verauto},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.wacat},{l:'Lead en el CRM · brum_lead_crm',v:R.leadcat}],[['Tráfico directo a una ficha',R.fichadir==null?'pendiente':fmt(R.fichadir)+' visitas']])+
-   funnel('Recomendador IA','var(--ts-web)','Guía con el asesor IA (/recomendador) · '+d.label,[{l:'Personas en el recomendador',v:R.recu||null},{l:'Empezaron la charla · brum_chat_inicio',v:R.chatini},{l:'Pasaron a WhatsApp · brum_whatsapp',v:R.warec},{l:'Lead en el CRM · brum_lead_crm',v:R.leadrec}]);
+  $('ts-webfun').innerHTML=funnel('Catálogo','var(--ts-web)','Buscador (/buscar), marcas y fichas de autos · '+d.label,[{l:'Personas en el buscador',v:R.cat||null},{l:'Vieron una ficha · brum_ver_auto',v:R.verauto},{l:'Pasaron a WhatsApp · brum_unidad_whatsapp',v:R.wacat},{l:'Lead en el CRM · recorrido catálogo',v:R.leadcat}],[['Tráfico directo a una ficha',R.fichadir==null?'pendiente':fmt(R.fichadir)+' visitas']])+
+   funnel('Recomendador IA','var(--ts-web)','Guía con el asesor IA (/recomendador) · '+d.label,[{l:'Personas en el recomendador',v:R.recu||null},{l:'Empezaron la charla · brum_chat_inicio',v:R.chatini},{l:'Pasaron a WhatsApp · brum_chat_whatsapp',v:R.warec},{l:'Lead en el CRM · recorrido recomendador',v:R.leadrec}]);
   var rb=function(s,e){return (1-e/s)*100},rc=function(v){return v>=55?'var(--s-bad)':v>=40?'var(--s-warn)':'var(--s-ok)'};
   var cf=function(pre){var c=d.canales.filter(function(x){return x[0].indexOf(pre)===0})[0];return c&&c[1]?rb(c[1],c[4]):null};
   var rg=cf('Google pago'),rm=cf('Meta pago · Facebook'),ra=cf('Meta pago · Audience');
