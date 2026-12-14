@@ -1344,7 +1344,60 @@ ETAPAS = [
 # (comercial.html, que actualiza otra tarea con el panel de Smart y el Excel de Lu). Solo se lee: este
 # script nunca escribe comercial.html ni comercial/. Si no se encuentra o cambió el formato, el bloque
 # muestra "pendiente" con el link a Comercial y el resto del Pulso se genera igual.
+def _post_lead_json():
+    """comercial/resumen.json (lo publica Comercial desde el 15/12, version 1). None si no está o no sirve."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    rutas = [os.path.join(here, 'comercial', 'resumen.json'), os.path.join(here, '..', 'comercial', 'resumen.json'),
+             '/root/brum-pages-repo/comercial/resumen.json']
+    ruta = next((r for r in rutas if os.path.exists(r)), None)
+    if not ruta:
+        return None
+    try:
+        d = json.load(open(ruta, encoding='utf-8'))
+        if d.get('version') != 1:
+            return None
+        n = lambda v: num(v) if v is not None else '—'
+        p = lambda v: (str(round(v)) + '%') if v is not None else '—'
+        items = []
+        at = d.get('atencion') or {}
+        if at.get('compran_menos_30_dias'):
+            items.append(('Atención', 'De {} personas que dijeron comprar en menos de 30 días ({}), solo {} escribieron a un asesor ({}). '
+                          '{} tocaron el botón de WhatsApp y no escribieron, y {} no tuvieron contacto.'.format(
+                              n(at['compran_menos_30_dias']), d['semana']['texto'], n(at.get('escribieron')), p(at.get('pct_escribio')),
+                              n(at.get('tocaron_no_escribieron')), n(at.get('sin_contactar')))))
+        pt = ((d.get('pre_leads') or {}).get('por_tipo')) or {}
+        co, ch = pt.get('consulta') or {}, pt.get('charla') or {}
+        if co.get('pre_leads') or ch.get('pre_leads'):
+            items.append(('De dónde vienen', '{} consultas desde la ficha de un auto ({} escribieron por WhatsApp, {}) y {} charlas con la IA '
+                          '(solo {} pasaron a WhatsApp, {}).'.format(n(co.get('pre_leads')), n(co.get('escribieron')), p(co.get('pct_escribio')),
+                                                                     n(ch.get('pre_leads')), n(ch.get('escribieron')), p(ch.get('pct_escribio')))))
+        ho = d.get('hand_off') or {}
+        if ho.get('enviados') is not None:
+            items.append(('Hand off', '0 usos en la semana. La herramienta de Smart para pasar la charla a un asesor no la usa nadie.'
+                          if not ho['enviados'] else '{} usos en la semana, sobre {} pre-leads.'.format(n(ho['enviados']), n(ho.get('pre_leads')))))
+        nu = d.get('nutrir') or {}
+        if nu.get('leads') is not None:
+            items.append(('Para nutrir', '{} leads ({} de los pre-leads del {}) compran en 1 mes o más y hoy no tienen seguimiento.'.format(
+                n(nu['leads']), p(nu.get('pct')), nu.get('texto', ''))))
+        ve = d.get('ventas') or {}
+        if ve.get('ventas') is not None:
+            if ve.get('objetivo'):
+                items.append(('Ventas', '{} de {} ({} del objetivo){}.'.format(n(ve['ventas']), n(ve['objetivo']), p(ve.get('pct_objetivo')),
+                              ', cuando a esta altura del mes el ritmo pide ' + p(ve['ritmo_pide_pct']) if ve.get('ritmo_pide_pct') is not None else '')))
+            else:
+                items.append(('Ventas', '{} ventas registradas en el mes (todavía sin objetivo cargado).'.format(n(ve['ventas']))))
+        if not items:
+            return None
+        return {'periodo': 'panel de Smart al ' + d['panel_al'] if d.get('panel_al') else 'pestaña Comercial', 'items': items}
+    except Exception:
+        return None
+
+
 def leer_post_lead():
+    # 15/12: primero comercial/resumen.json; si no está, se leen las tarjetas de comercial.html (como el 14/12).
+    desde_json = _post_lead_json()
+    if desde_json:
+        return desde_json
     import re
     import html as _html
     here = os.path.dirname(os.path.abspath(__file__))
