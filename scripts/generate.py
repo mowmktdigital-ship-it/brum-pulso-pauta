@@ -1340,18 +1340,65 @@ ETAPAS = [
     ('3', 'Segundo tramo · 30%', 'Para pasar: la condición de la etapa 2, dos meses seguidos'),
     ('4', 'Sitio principal · 50% o más', 'El formulario queda como complemento'),
 ]
-# 14/12 (Nati/Agos): "Qué pasa con el lead". Datos de la pestaña Comercial (panel de Smart y Excel de Lu);
-# se actualizan a mano hasta que Comercial los publique en un archivo que este script pueda leer.
-POST_LEAD = {
-    'periodo': 'semana del 4 al 10/12',
-    'items': [
-        ('Atención', 'De 177 personas que dijeron comprar en menos de 30 días, solo 74 escribieron a un asesor (42%). '
-                     '55 tocaron el botón de WhatsApp y no escribieron, y 48 no tuvieron contacto.'),
-        ('Hand off', '0 usos. La herramienta de Smart para pasar la charla a un asesor no la usa nadie.'),
-        ('Para nutrir', '718 leads (47% de las charlas) compran en 1 mes o más y hoy no tienen seguimiento.'),
-        ('Ventas', '4 de 60 al día 10, cuando el ritmo del mes pide 32%.'),
-    ],
-}
+# 14/12 (Nati/Agos): "Qué pasa con el lead". Los números salen de la pestaña Comercial ya publicada
+# (comercial.html, que actualiza otra tarea con el panel de Smart y el Excel de Lu). Solo se lee: este
+# script nunca escribe comercial.html ni comercial/. Si no se encuentra o cambió el formato, el bloque
+# muestra "pendiente" con el link a Comercial y el resto del Pulso se genera igual.
+def leer_post_lead():
+    import re
+    import html as _html
+    here = os.path.dirname(os.path.abspath(__file__))
+    rutas = [os.path.join(here, 'comercial.html'), os.path.join(here, '..', 'comercial.html'),
+             '/root/brum-pages-repo/comercial.html']
+    h = next((open(r, encoding='utf-8').read() for r in rutas if os.path.exists(r)), None)
+    if not h:
+        return None
+    def texto(fr):
+        return re.sub(r'\s+', ' ', _html.unescape(re.sub(r'<[^>]+>', ' ', fr))).strip()
+    def card(titulo):
+        i = h.find('<span class="sig-title">' + titulo)
+        if i < 0:
+            return None
+        j = h.find('<div class="sig-card', i + 1)
+        return texto(h[i:j if j > 0 else i + 3000])
+    n = r'(\d[\d.]*)'
+    items = []
+    try:
+        at = card('¿Atendemos a los que quieren comprar?')
+        m1 = re.search(n + r' de ' + n + r' personas que dijeron comprar en menos de 30 días \(([^)]*)\)', at or '')
+        m2 = re.search(n + r' tocaron el botón de WhatsApp y no escribieron · ' + n + r' sin contactar', at or '')
+        m3 = re.search(r'(\d+%) de los compradores', at or '')
+        if m1 and m2 and m3:
+            items.append(('Atención', 'De {} personas que dijeron comprar en menos de 30 días ({}), solo {} escribieron a un asesor ({}). '
+                          '{} tocaron el botón de WhatsApp y no escribieron, y {} no tuvieron contacto.'.format(
+                              m1.group(2), m1.group(3), m1.group(1), m3.group(1), m2.group(1), m2.group(2))))
+        ho = card('¿Usamos el hand off del panel?')
+        m = re.search(r'¿Usamos el hand off del panel\? \S+(?: \S+)? ' + n + r' hand off enviados en la semana Sobre ' + n + ' charlas', ho or '')
+        if m:
+            items.append(('Hand off', ('0 usos en la semana. La herramienta de Smart para pasar la charla a un asesor no la usa nadie.'
+                                       if m.group(1) == '0' else '{} usos en la semana, sobre {} charlas.'.format(m.group(1), m.group(2)))))
+        i = h.find('Leads para nutrir</h2>')
+        nu = texto(h[i:i + 1500]) if i >= 0 else ''
+        m = re.search(r'Compran en 1 mes o más ' + n + r' (\d+%) de ' + n + r' charlas · ([\d/]+ al [\d/]+)', nu)
+        if m:
+            items.append(('Para nutrir', '{} leads ({} de las charlas del {}) compran en 1 mes o más y hoy no tienen seguimiento.'.format(
+                m.group(1), m.group(2), m.group(4))))
+        ve = card('¿Vendemos lo que esperábamos?')
+        m = re.search(r'esperábamos\? \S+(?: \S+)? ' + n + r' ventas de ' + n + r' (\d+%) del objetivo(?:; a esta altura del mes el ritmo pide (\d+%))?', ve or '')
+        if m:
+            items.append(('Ventas', '{} de {} ({} del objetivo){}.'.format(m.group(1), m.group(2), m.group(3),
+                          ', cuando a esta altura del mes el ritmo pide ' + m.group(4) if m.group(4) else '')))
+        else:
+            vr = card('Ventas registradas')
+            m = re.search(r'Ventas registradas \S+(?: \S+)? ' + n, vr or '')
+            if m:
+                items.append(('Ventas', '{} ventas registradas en el mes (todavía sin objetivo cargado).'.format(m.group(1))))
+    except Exception:
+        return None
+    m = re.search(r'panel al (\d\d/\d\d)', h)
+    if not items:
+        return None
+    return {'periodo': 'panel de Smart al ' + m.group(1) if m else 'pestaña Comercial', 'items': items}
 LIMITE_RATIO = 1.3
 REMARKETING_NAMES = ['Remarketing']
 TRAFICO_SITIO_NAMES = ['Tráfico al Sitio']
@@ -1760,7 +1807,7 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                     'wcpv': (winv / wv) if wv and k > 0 else None})
     datos = {'V': V, 'gate': gate, 'ahead': ahead, 'etapas': ETAPAS, 'ahora': ETAPA_ACTUAL,
              'share': [share(cur), share(prev)], 'evo': evo,
-             'curLabel': cur['label'], 'prevLabel': prev['label'], 'post': POST_LEAD}
+             'curLabel': cur['label'], 'prevLabel': prev['label'], 'post': leer_post_lead()}
     js = json.dumps(datos, ensure_ascii=False).replace('</', '<\\/')
     sitio_extra = _ts_sitio_extra(mes_cur, mes_prev)
     traspaso = TS_CSS + TS_PAUTA_HTML + '<script>window.TS=' + js + ';</script>'
@@ -2084,7 +2131,7 @@ TS_JS = r"""<script>
   var rows=[['Inversión',full(w.inv),full(f.inv),''],['Llegadas (visitas de pauta / clics al formulario)',w.pauta?fmt(w.pauta):'—',f.clics?fmt(f.clics):'—',''],['Leads',fmt(w.leads),fmt(f.leads),''],['Costo por lead',full(wc),full(fc),wc&&fc?(wc<fc?'w':'f'):''],['Ventas',fmt(w.ventas),fmt(f.ventas),''],['Conversión lead a venta',cl?pct(wr):'—',cl?pct(fr):'—',cl&&wr!=null&&fr!=null?(wr>fr?'w':'f'):''],['Costo por venta',cl?full(wv):'—',cl?full(fv):'—',cl&&wv&&fv?(wv<fv?'w':'f'):'']];
   $('ts-side').innerHTML='<thead><tr><th>'+esc(d.label)+'</th><th style="color:var(--ts-web)">Sitio web</th><th style="color:var(--ts-form)">Formulario</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="'+(r[3]==='w'?'best':'')+'">'+r[1]+'</td><td class="'+(r[3]==='f'?'best':'')+'">'+r[2]+'</td></tr>'}).join('')+'</tbody>';
   $('ts-camp').innerHTML='<thead><tr><th>Campaña · '+esc(d.label)+'</th><th>Inversión</th><th>Visitas al sitio</th><th>Leads</th><th>CPL</th><th>Ventas</th><th>Costo por venta</th></tr></thead><tbody>'+d.camp.map(function(c){var sub=c[0].charAt(0)==='·';return '<tr'+(sub?' style="color:var(--color-fg-muted)"':'')+'><td>'+esc(c[0])+(c[5]?'<br><small style="color:var(--color-fg-muted)">'+esc(c[5])+'</small>':'')+'</td><td>'+pesos(c[1])+'</td><td>'+(c[2]?fmt(c[2]):'—')+'</td><td>'+(c[3]==null?'—':fmt(c[3]))+'</td><td>'+(c[3]?full(c[1]/c[3]):'—')+'</td><td>'+(c[4]==null?'—':fmt(c[4]))+'</td><td>'+(c[4]&&cl?pesos(c[1]/c[4]):'—')+'</td></tr>'}).join('')+'</tbody>';
-  if(T.post&&$('ts-post')){$('ts-post-tag').textContent='Pestaña Comercial · '+T.post.periodo;$('ts-post').innerHTML='<div class="ts-post">'+T.post.items.map(function(x){return '<b>'+esc(x[0])+'</b><span>'+esc(x[1])+'</span>'}).join('')+'</div>'}
+  if($('ts-post')){if(T.post){$('ts-post-tag').textContent='Pestaña Comercial · '+T.post.periodo;$('ts-post').innerHTML='<div class="ts-post">'+T.post.items.map(function(x){return '<b>'+esc(x[0])+'</b><span>'+esc(x[1])+'</span>'}).join('')+'</div>'}else{$('ts-post').innerHTML='<p class="note" style="margin:0">Pendiente: hoy no se pudieron leer los datos de la pestaña Comercial.</p>'}}
   ['cerrado','curso'].forEach(function(x){$('ts-p-'+x).setAttribute('aria-pressed',x===key);var b=$('ts-s-'+x);if(b)b.setAttribute('aria-pressed',x===key)});
   sitio(key);
  };
