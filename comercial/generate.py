@@ -138,6 +138,7 @@ def resumen_semana(s):
         'handoff': s['handoff_enviados'], 'con_origen': s.get('con_origen', 0),
         'nutrir': sum(est.get(k, {}).get(c, 0) for k in ('1', '2') for c in tot),
         'truncado': s.get('truncado', False),
+        'tipo': s.get('tipo'),
     }
 
 
@@ -219,7 +220,27 @@ def tabla_atencion(sem):
               f'<td class="num strong">{num(sem["escribieron"])}</td><td class="num strong">{num(sem["tocaron_no"])}</td>'
               f'<td class="num strong">{num(sem["sin_contactar"])}</td><td class="num strong">{pct(sem["pct_whatsapp"])}</td></tr>')
     return ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Intención de compra</th>'
-            '<th class="num">Charlas</th><th class="num">Escribieron por WhatsApp</th>'
+            '<th class="num">Pre-leads</th><th class="num">Escribieron por WhatsApp</th>'
+            '<th class="num">Tocaron el botón y no escribieron</th><th class="num">Sin contactar</th>'
+            f'<th class="num">% que escribió</th></tr></thead><tbody>{filas}</tbody></table></div>')
+
+
+def tabla_tipo(sem):
+    tp = sem.get('tipo')
+    if not tp or not (tp.get('charla', {}).get('n') or tp.get('consulta', {}).get('n')):
+        return ('<p class="note">Se completa con la próxima actualización diaria: el panel empieza a separar '
+                'charlas con la IA de consultas por ficha desde el 14/12.</p>')
+    filas = ''
+    for clave, nombre, ref in (('consulta', 'Consulta por ficha', 'sin mensajes de chat'),
+                               ('charla', 'Charla con la IA', 'con mensajes')):
+        d = tp.get(clave, {})
+        tot = d.get('n', 0)
+        filas += (f'<tr><td class="strong">{esc(nombre)} <span class="ref">{esc(ref)}</span></td>'
+                  f'<td class="num">{num(tot)}</td><td class="num">{pct(ratio(tot, sem["charlas"]))}</td>'
+                  f'<td class="num">{num(d.get("escribieron", 0))}</td><td class="num">{num(d.get("tocaron_no_escribieron", 0))}</td>'
+                  f'<td class="num">{num(d.get("sin_contactar", 0))}</td><td class="num strong">{pct(ratio(d.get("escribieron", 0), tot))}</td></tr>')
+    return ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Tipo</th>'
+            '<th class="num">Pre-leads</th><th class="num">% del total</th><th class="num">Escribieron por WhatsApp</th>'
             '<th class="num">Tocaron el botón y no escribieron</th><th class="num">Sin contactar</th>'
             f'<th class="num">% que escribió</th></tr></thead><tbody>{filas}</tbody></table></div>')
 
@@ -302,8 +323,8 @@ def construir(panel, excel, notas, ahora, objetivos=None):
         delta_pp(ult['pct_tres'], ant and ant['pct_tres']),
         f'{num(ult["tres_tocaron_no"])} tocaron el botón de WhatsApp y no escribieron · {num(ult["tres_sin_contactar"])} sin contactar'))
     sig.append(sig_card(
-        '¿Cuántos pasan del chat a WhatsApp?', 'nometa', pct(ult['pct_whatsapp']), 'de las charlas',
-        f'{num(ult["escribieron"])} escribieron por WhatsApp de {num(ult["charlas"])} charlas ({rango})',
+        '¿Cuántos pre-leads pasan a WhatsApp?', 'nometa', pct(ult['pct_whatsapp']), 'de los pre-leads',
+        f'{num(ult["escribieron"])} escribieron por WhatsApp de {num(ult["charlas"])} pre-leads: charlas con la IA y consultas por ficha ({rango})',
         delta_pp(ult['pct_whatsapp'], ant and ant['pct_whatsapp']),
         f'{num(ult["tocaron_no"])} tocaron el botón y no escribieron: son los primeros a recuperar', etiqueta='Sin meta'))
     ho_estado = 'ok' if ult['handoff'] > 0 else 'warn'
@@ -362,8 +383,8 @@ def construir(panel, excel, notas, ahora, objetivos=None):
     # Evolución semanal
     minis = ''.join([
         mini_chart('% de compradores inmediatos que escribió', semanas, 'pct_tres', pct),
-        mini_chart('Charlas por semana', semanas, 'charlas', num),
-        mini_chart('% de charlas que pasa a WhatsApp', semanas, 'pct_whatsapp', pct),
+        mini_chart('Pre-leads por semana', semanas, 'charlas', num),
+        mini_chart('% de pre-leads que pasa a WhatsApp', semanas, 'pct_whatsapp', pct),
         mini_chart('Tocaron el botón y no escribieron', semanas, 'tocaron_no', num),
     ])
 
@@ -392,6 +413,7 @@ def construir(panel, excel, notas, ahora, objetivos=None):
         alerta=alerta,
         senales=''.join(sig),
         tabla_atencion=tabla_atencion(ult),
+        tabla_tipo=tabla_tipo(ult),
         minis=minis,
         n_semanas=len(semanas),
         conc_barras=barras_concesionarios(conc),
@@ -553,9 +575,17 @@ TEMPLATE = r"""<!doctype html>
 
   <section id="atencion">
     <h2>¿A quiénes atendió un asesor?</h2>
-    <p class="section-note">Charlas del sitio de la última semana ({rango}), según cuándo dijo la persona que piensa comprar.
+    <p class="section-note">Pre-leads del sitio de la última semana ({rango}), según cuándo dijo la persona que piensa comprar.
+      Un pre-lead es una charla con la IA o una consulta por ficha sin charla.
       "Escribieron" son los que siguieron por WhatsApp y ya están en el CRM.</p>
     {tabla_atencion}
+  </section>
+
+  <section id="tipo">
+    <h2>Charla con la IA o consulta por ficha</h2>
+    <p class="section-note">El panel de Smart cuenta como pre-lead tanto la charla con la IA como la consulta que no tiene mensajes de chat
+      (casi seguro, el botón de WhatsApp de la ficha de una unidad; a confirmar con Smart). Última semana ({rango}).</p>
+    {tabla_tipo}
   </section>
 
   <section id="evolucion">
