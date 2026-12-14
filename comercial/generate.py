@@ -13,6 +13,9 @@ Y desde comercial/:
   - objetivos.json -> objetivos por mes, con el nombre del mes de la planilla en minúscula como clave:
                    {"diciembre": {"ventas": 60, "nota": "...", "costo_por_venta_referencia": null}}  opcional
 
+Además escribe comercial/resumen.json con los números que lee el bloque "Qué pasa con el lead" de la
+pestaña Pauta (atención, hand off, para nutrir, ventas y pre-leads por tipo).
+
 Si falta un archivo obligatorio, tiene un formato inesperado o es de más de 36 horas, sale con
 código distinto de 0 y NO escribe comercial.html (queda publicada la versión anterior).
 
@@ -29,6 +32,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DATA = os.path.join(HERE, 'data')
 OUT = os.path.join(ROOT, 'comercial.html')
+# 14/12 (pedido de Agos): los números que lee el bloque "Qué pasa con el lead" de Pauta, en un archivo
+# propio, para no depender de cómo está escrita la página. Se escribe solo si se escribió comercial.html.
+OUT_RESUMEN = os.path.join(HERE, 'resumen.json')
 TZ = ZoneInfo('America/Argentina/Buenos_Aires')
 
 MAX_EDAD_HORAS = 36
@@ -677,6 +683,46 @@ TEMPLATE = r"""<!doctype html>
 """
 
 
+def construir_resumen(panel, excel, ahora, objetivos=None):
+    r1 = lambda v: None if v is None else round(v, 1)
+    semanas = [resumen_semana(s) for s in panel['semanas'] if s['charlas'] > 0]
+    ult, ult4 = semanas[-1], semanas[-4:]
+    total = excel['total']
+    mes = (excel.get('planilla') or '').strip().lower()
+    cerrado = (excel.get('dias_restantes') == 0)
+    ventas = total.get('ventas')
+    obj_v = (objetivos or {}).get(mes, {}).get('ventas')
+    dias_t, dias_r = excel.get('dias_transcurridos'), excel.get('dias_restantes')
+    ritmo = None if cerrado or not dias_t else dias_t / (dias_t + (dias_r or 0)) * 100
+    pre4 = sum(s['charlas'] for s in ult4)
+    nut4 = sum(s['nutrir'] for s in ult4)
+    tipo = {}
+    for clave, d in (ult.get('tipo') or {}).items():
+        tipo[clave] = {'pre_leads': d.get('n', 0), 'escribieron': d.get('escribieron', 0),
+                       'tocaron_no_escribieron': d.get('tocaron_no_escribieron', 0),
+                       'sin_contactar': d.get('sin_contactar', 0),
+                       'pct_escribio': r1(ratio(d.get('escribieron', 0), d.get('n', 0))),
+                       'tres_estrellas': d.get('tres', 0)}
+    return {
+        'version': 1,
+        'generado': ahora.isoformat().replace('+00:00', 'Z'),
+        'panel_al': ddmm(panel['generado'][:10]),
+        'semana': {'desde': ult['desde'], 'hasta': ult['hasta'], 'texto': f'{ddmm(ult["desde"])} al {ddmm(ult["hasta"])}'},
+        'atencion': {'compran_menos_30_dias': ult['tres_total'], 'escribieron': ult['tres_escribieron'],
+                     'pct_escribio': r1(ult['pct_tres']), 'tocaron_no_escribieron': ult['tres_tocaron_no'],
+                     'sin_contactar': ult['tres_sin_contactar']},
+        'pre_leads': {'total': ult['charlas'], 'escribieron': ult['escribieron'], 'pct_escribio': r1(ult['pct_whatsapp']),
+                      'por_tipo': tipo or None},
+        'hand_off': {'enviados': ult['handoff'], 'pre_leads': ult['charlas']},
+        'nutrir': {'leads': nut4, 'pct': r1(ratio(nut4, pre4)), 'pre_leads': pre4,
+                   'desde': ult4[0]['desde'], 'hasta': ult4[-1]['hasta'],
+                   'texto': f'{ddmm(ult4[0]["desde"])} al {ddmm(ult4[-1]["hasta"])}'},
+        'ventas': {'mes': mes or None, 'cerrado': cerrado, 'ventas': ventas, 'objetivo': obj_v,
+                   'pct_objetivo': r1(ratio(ventas, obj_v)) if obj_v and ventas is not None else None,
+                   'ritmo_pide_pct': r1(ritmo)},
+    }
+
+
 def main():
     ahora = datetime.datetime.now(datetime.timezone.utc)
     try:
@@ -688,6 +734,7 @@ def main():
         notas_p = os.path.join(HERE, 'notas.json')
         notas = json.load(open(notas_p, encoding='utf-8')) if os.path.exists(notas_p) else []
         pagina = construir(panel, excel, notas, ahora, objetivos)
+        resumen = construir_resumen(panel, excel, ahora, objetivos)
     except (DatosInvalidos, KeyError, ValueError, TypeError) as e:
         print('ERROR: no se publica comercial.html: %s' % e, file=sys.stderr)
         return 2
@@ -695,7 +742,11 @@ def main():
     with open(tmp, 'w', encoding='utf-8') as f:
         f.write(pagina)
     os.replace(tmp, OUT)
-    print('OK: comercial.html generado (%d bytes)' % len(pagina.encode('utf-8')))
+    tmp = OUT_RESUMEN + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(resumen, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, OUT_RESUMEN)
+    print('OK: comercial.html generado (%d bytes) y comercial/resumen.json' % len(pagina.encode('utf-8')))
     return 0
 
 
