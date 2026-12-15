@@ -1336,9 +1336,9 @@ ETAPA_ACTUAL = 0
 ETAPAS = [
     ('0', 'Medir', 'Para pasar: cada lead del sitio con su origen y su venta visibles por canal'),
     ('1', 'Limpiar', 'Para pasar: CPL del sitio hasta 1,3 veces el de formulario y GA4 muestra los leads de Meta por campaña'),
-    ('2', 'Primer tramo · 15%', 'Para pasar: de cada 100 leads del sitio, al menos 4 terminan en venta (definido por BRUM: 4 a 5%)'),
+    ('2', 'Primer tramo · 15%', 'Para pasar: el sitio trae igual o más leads de calidad (que continúan la conversación) que el formulario, y CPL del sitio hasta 1,3 veces'),
     ('3', 'Segundo tramo · 30%', 'Para pasar: la condición de la etapa 2, dos meses seguidos'),
-    ('4', 'Sitio principal · 50% o más', 'El formulario queda como complemento'),
+    ('4', 'Sitio principal · 50% o más', 'Se confirma con la venta: de cada 100 leads del sitio, 4 a 5 compran (con 60 días para cerrar y al menos 150 leads)'),
 ]
 # 14/12 (Nati/Agos): "Qué pasa con el lead". Los números salen de la pestaña Comercial ya publicada
 # (comercial.html, que actualiza otra tarea con el panel de Smart y el Excel de Lu). Solo se lee: este
@@ -1453,7 +1453,9 @@ def leer_post_lead():
         return None
     return {'periodo': 'panel de Smart al ' + m.group(1) if m else 'pestaña Comercial', 'items': items}
 LIMITE_RATIO = 1.3
-# 15/12 (Agustín): para pasar de etapa, la conversión de lead a venta del sitio tiene que ser de 4 a 5% o más.
+# 15/12 (Agustín + Agos): la conversión de lead a venta del sitio de 4 a 5% es la meta final (etapa 4), no la
+# condición de cada etapa: las ventas llegan tarde, no todas se informan y son pocas por mes. Las etapas 2 y 3
+# se miden con la proporción de leads de calidad (los que continúan la conversación), cuando Smart la mande.
 CONV_VENTA_OBJ = 4.0
 REMARKETING_NAMES = ['Remarketing']
 TRAFICO_SITIO_NAMES = ['Tráfico al Sitio']
@@ -1842,10 +1844,13 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
         {'s': 'nd', 't': 'GA4 muestra los leads de Meta por campaña (etapa 1)',
          'd': 'Hoy GA4 ve {} de {} leads de pauta del Excel. Depende de Smart'.format(num(cur['web']['ga4leads']), num(cur['web']['leads'])),
          'v': '—', 'o': 'objetivo: sí'},
-        {'s': estado_conv(conv_w), 't': 'Conversión de lead a venta del sitio (etapa 2)',
-         'd': '{}: {} ventas de {} leads del sitio. Formulario: {}. Solo cuenta las ventas informadas en el Excel de Lu'.format(
+        {'s': 'nd', 't': 'Leads de calidad del sitio contra formulario (etapas 2 y 3)',
+         'd': 'Proporción de leads que continúan la conversación. Se mide cuando Smart mande la calificación de cada lead',
+         'v': '—', 'o': 'objetivo: igual o mayor que formulario'},
+        {'s': 'info', 't': 'Conversión de lead a venta del sitio (meta final, etapa 4)',
+         'd': '{}: {} ventas de {} leads del sitio. Formulario: {}. Solo cuenta las ventas informadas, y las de ese mes todavía pueden cerrarse'.format(
              prev['label'], num(prev['web']['ventas']), num(prev['web']['leads']), pct(conv_f, 1) if conv_f is not None else '—'),
-         'v': pct(conv_w, 1) if conv_w is not None else '—', 'o': 'objetivo: 4% o más'},
+         'v': pct(conv_w, 1) if conv_w is not None else '—', 'o': 'meta: 4 a 5%'},
         {'s': 'info', 't': 'Costo por venta del sitio (referencia)',
          'd': '{}: {} contra {}. Ventas del sitio: {}'.format(prev['label'], money(prev['web']['inv'] / prev['web']['ventas'] if prev['web']['ventas'] else None),
                                                               money(prev['form']['inv'] / prev['form']['ventas'] if prev['form']['ventas'] else None), num(prev['web']['ventas'])),
@@ -2112,7 +2117,8 @@ TS_PAUTA_HTML = r"""<div class="ts-wrap" id="traspaso">
       <li>Visitas de pauta: sesiones de GA4 para Google (planilla de Tomás) y visitas a la página registradas por Meta para sus campañas, porque GA4 no separa Meta por campaña. Embudo y tabla usan el mismo total.</li>
       <li>GA4 registra solo una parte de los leads de pauta del Excel (el resto llega sin origen). Por eso las conversiones se calculan con los leads del Excel.</li>
       <li>La venta se lee sobre el último mes cerrado: las del mes en curso se cargan con demora. Con 2 o 3 ventas por mes en el sitio, cada venta mueve mucho los números.</li>
-      <li>Condición de la etapa 2 (definida por BRUM el 15/12): de cada 100 leads del sitio, al menos 4 terminan en venta. Verde desde 4%, amarillo desde 3%. Solo cuenta las ventas informadas: puede haber ventas que no se registran (leads que nunca respondieron o concesionarios que no avisaron).</li>
+      <li>Etapas 2 y 3: el sitio tiene que traer una proporción de leads de calidad (los que continúan la conversación) igual o mayor que el formulario, con un CPL de hasta 1,3 veces. Se mide cuando Smart mande la calificación de cada lead.</li>
+      <li>Meta final (etapa 4, definida por BRUM): de cada 100 leads del sitio, 4 a 5 terminan en venta. Se confirma con leads que tuvieron al menos 60 días para cerrarse y con unos 150 leads acumulados. Hasta entonces se muestra como referencia: solo cuenta las ventas informadas (puede haber leads que nunca respondieron o concesionarios que no avisaron) y las del último mes todavía pueden cerrarse.</li>
       <li>El ancho de cada barra del embudo es proporcional a la raíz del volumen, para que los pasos chicos se vean.</li>
     </ul>
   </details>
