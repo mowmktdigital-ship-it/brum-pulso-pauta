@@ -1744,15 +1744,33 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
         # 14/12: visitas de pauta = mismo total que la tabla por campaña (Google: sesiones GA4; Meta: visitas
         # a la página que registra Meta, porque GA4 no separa Meta por campaña).
         visitas = gc['google']['ses'] + opo['lpv'] + rem['lpv'] + tra['lpv']
-        web = {'inv': g_inv + o_inv + rem['gasto'] + tra['gasto'], 'leads': g_leads + o_leads, 'ventas': g_v + o_v,
+        # 15/12 (Lu): el Excel separa Remarketing y Tráfico al sitio (columnas al final de INV x CONCE y filas
+        # propias en Resumen) y Oportunidades cuenta solo la campaña "Oportunidades en el sitio web". Si el
+        # Excel los trae, inversión, leads y ventas salen del Excel; si no (meses viejos), la inversión sale de Meta
+        # y los leads de Remarketing vienen sumados en Oportunidades.
+        if cur:
+            sep = len(total_xl) > 55
+            r_inv, r_leads, t_inv, t_leads = (xl(51), xl(50), xl(55), xl(54)) if sep else (0, 0, 0, 0)
+        else:
+            sep = 'meta remarketing' in (blocks.get(mi) or {})
+            r_inv, r_leads = rs(mi, 'meta remarketing', 'inv'), rs(mi, 'meta remarketing', 'leads')
+            t_inv, t_leads = rs(mi, 'meta tráfico al sitio', 'inv'), rs(mi, 'meta tráfico al sitio', 'leads')
+        r_v, t_v = rs(mi, 'meta remarketing', 'ventas'), rs(mi, 'meta tráfico al sitio', 'ventas')
+        if not sep:
+            r_inv, r_leads, r_v, t_inv, t_leads, t_v = rem['gasto'], 0, 0, tra['gasto'], 0, 0
+        web = {'inv': g_inv + o_inv + r_inv + t_inv, 'leads': g_leads + o_leads + r_leads + t_leads,
+               'ventas': g_v + o_v + r_v + t_v,
                'ses': ses_tot, 'pauta': visitas or None,
                'ga4leads': gc['google']['leads'] + gc['meta']['leads'] + gc['an']['leads']}
         form = {'inv': f_inv, 'leads': f_leads, 'ventas': f_v, 'clics': frm['clics']}
         campanas = [['Google Ads', g_inv, gc['google']['ses'], g_leads, g_v, '']]
-        # Oportunidades y Remarketing en una fila: el Excel de Lu suma los leads de Remarketing a Oportunidades.
-        campanas.append(['Meta Oportunidades + Remarketing' if rem['gasto'] else 'Meta Oportunidades',
-                         o_inv + rem['gasto'], opo['lpv'] + rem['lpv'], o_leads, o_v,
-                         'Juntas porque el Excel suma los leads de Remarketing a Oportunidades' if rem['gasto'] else ''])
+        if sep:
+            campanas.append(['Meta Oportunidades', o_inv, opo['lpv'], o_leads, o_v, ''])
+        else:
+            # Meses viejos: el Excel sumaba los leads de Remarketing a Oportunidades, así que van en una fila.
+            campanas.append(['Meta Oportunidades + Remarketing' if r_inv else 'Meta Oportunidades',
+                             o_inv + r_inv, opo['lpv'] + rem['lpv'], o_leads, o_v,
+                             'Juntas porque ese mes el Excel sumaba los leads de Remarketing a Oportunidades' if r_inv else ''])
         if cur:
             an = _ts_sum(_ts_meta_por_campana([r for r in (placement if isinstance(placement, list) else [])
                                                if r.get('publisher_platform') == 'audience_network'
@@ -1760,8 +1778,11 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
             if an['gasto'] > 0:
                 campanas.append(['· de esto, Audience Network', an['gasto'], an['lpv'], None, None,
                                  'Gasto y visitas de Meta: {} del gasto de Oportunidades'.format(pct(an['gasto'] / opo['gasto'] * 100 if opo['gasto'] else 0, 0))])
-        if tra['gasto']:
-            campanas.append(['Tráfico al sitio', tra['gasto'], tra['lpv'], None, None, 'Objetivo visitas: sin leads registrados'])
+        if sep and r_inv:
+            campanas.append(['Meta Remarketing', r_inv, rem['lpv'], r_leads, r_v, ''])
+        if t_inv:
+            campanas.append(['Tráfico al sitio', t_inv, tra['lpv'], t_leads if sep else None, t_v if sep else None,
+                             'Objetivo visitas: casi no deja leads' if sep else 'Objetivo visitas: sin leads registrados'])
         canal_rows = [[lab, gc[k]['ses'], gc[k]['leads'], kind, gc[k]['eng']] for k, lab, kind in GRUPOS_CANAL if gc[k]['ses'] or gc[k]['leads']]
         pg = {}
         for r in paginas:
@@ -1866,17 +1887,17 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
     for k in range(3, -1, -1):
         mi = (m - 1 - k) % 12
         b = blocks.get(mi) or {}
-        gi, oi, fi = (b.get('google ads') or {}), (b.get('meta oportunidades') or {}), (b.get('meta formulario') or {})
+        fi = b.get('meta formulario') or {}
         if not fi.get('inv'):
             continue
-        extra = 0
-        if k == 0:
-            extra = cur['web']['inv'] - (xl(21) + xl(28))
-        elif k == 1:
-            extra = prev['web']['inv'] - ((gi.get('inv') or 0) + (oi.get('inv') or 0))
-        winv = (gi.get('inv') or 0) + (oi.get('inv') or 0) + extra
-        wl = (gi.get('leads') or 0) + (oi.get('leads') or 0)
-        wv = (gi.get('ventas') or 0) + (oi.get('ventas') or 0)
+        if k <= 1:  # mes en curso y último cerrado: los mismos números que el resto del bloque
+            w = (cur if k == 0 else prev)['web']
+            winv, wl, wv = w['inv'], w['leads'], w['ventas']
+        else:
+            filas = [b.get(n) or {} for n in ('google ads', 'meta oportunidades', 'meta remarketing', 'meta tráfico al sitio')]
+            winv = sum(f.get('inv') or 0 for f in filas)
+            wl = sum(f.get('leads') or 0 for f in filas)
+            wv = sum(f.get('ventas') or 0 for f in filas)
         evo.append({'mes': MESES[mi][:3].capitalize() + ('*' if k == 0 else ''),
                     'fcpl': fi['inv'] / fi['leads'] if fi.get('leads') else None,
                     'wcpl': winv / wl if wl else None,
@@ -2113,7 +2134,7 @@ TS_PAUTA_HTML = r"""<div class="ts-wrap" id="traspaso">
     <ul>
       <li>Sitio web = Google Ads + Meta Oportunidades + Remarketing + Tráfico al sitio. Quedan afuera Filtrado de Leads y Orgánicas (no pasan por el sitio) y las Campañas 1, 2 y 3 (terminal BYD). Formulario = Meta Formulario Por Marca.</li>
       <li>Inversión, leads y ventas: Excel de Lu (INV x CONCE para el mes en curso, Resumen para el mes cerrado). Es la fuente oficial de leads y ventas. Remarketing y Tráfico al sitio no están en el Excel: su inversión y sus visitas salen de Meta.</li>
-      <li>Oportunidades y Remarketing van en una sola fila porque el Excel de Lu suma los leads de Remarketing a Oportunidades.</li>
+      <li>Desde el 15/12 el Excel de Lu separa Oportunidades (solo la campaña "Oportunidades en el sitio web"), Remarketing y Tráfico al sitio, con su inversión, leads y ventas. En los meses en que el Excel todavía no los separaba, Oportunidades y Remarketing van en una sola fila y la inversión de Remarketing y Tráfico al sitio sale de Meta.</li>
       <li>Visitas de pauta: sesiones de GA4 para Google (planilla de Tomás) y visitas a la página registradas por Meta para sus campañas, porque GA4 no separa Meta por campaña. Embudo y tabla usan el mismo total.</li>
       <li>GA4 registra solo una parte de los leads de pauta del Excel (el resto llega sin origen). Por eso las conversiones se calculan con los leads del Excel.</li>
       <li>La venta se lee sobre el último mes cerrado: las del mes en curso se cargan con demora. Con 2 o 3 ventas por mes en el sitio, cada venta mueve mucho los números.</li>
@@ -2326,6 +2347,30 @@ def main():
     resumen_values = merge_resumen(load_optional('resumen_values.json', []),
                                    load_optional('resumen_prev_values.json', []), now.month - 1)
     presupuesto =load_optional('presupuesto.json', {})
+    # 15/12: Lu carga el presupuesto del mes en la pestaña "Presupuesto" de su Excel (presupuesto_values.json).
+    # Si está, manda sobre presupuesto.json para el mes que se está mirando.
+    try:
+        pv = load_optional('presupuesto_values.json', [])
+        pres_xl = {}
+        for r in pv or []:
+            if len(r) < 2:
+                continue
+            k = str(r[0]).strip().lower()
+            v = parse_num(r[1])
+            if v is None:
+                continue
+            if k.startswith('google'):
+                pres_xl['google'] = v
+            elif k.startswith('meta'):
+                pres_xl['meta'] = v
+            elif k.startswith('total'):
+                pres_xl['total'] = v
+        if pres_xl.get('total') or (pres_xl.get('google') and pres_xl.get('meta')):
+            pres_xl.setdefault('total', (pres_xl.get('google') or 0) + (pres_xl.get('meta') or 0))
+            presupuesto = dict(presupuesto or {})
+            presupuesto[now.strftime('%Y-%m')] = pres_xl
+    except Exception:
+        pass
     history = load_optional('history.json', [])
     try:
         ritmo_dias = (int(parse_num(excel_values[1][7])), int(parse_num(excel_values[1][8])))
