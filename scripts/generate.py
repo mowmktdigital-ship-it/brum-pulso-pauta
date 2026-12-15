@@ -1336,7 +1336,7 @@ ETAPA_ACTUAL = 0
 ETAPAS = [
     ('0', 'Medir', 'Para pasar: cada lead del sitio con su origen y su venta visibles por canal'),
     ('1', 'Limpiar', 'Para pasar: CPL del sitio hasta 1,3 veces el de formulario y GA4 muestra los leads de Meta por campaña'),
-    ('2', 'Primer tramo · 15%', 'Condición para pasar: a definir con Lu y Agustín'),
+    ('2', 'Primer tramo · 15%', 'Para pasar: de cada 100 leads del sitio, al menos 4 terminan en venta (definido por BRUM: 4 a 5%)'),
     ('3', 'Segundo tramo · 30%', 'Para pasar: la condición de la etapa 2, dos meses seguidos'),
     ('4', 'Sitio principal · 50% o más', 'El formulario queda como complemento'),
 ]
@@ -1453,6 +1453,8 @@ def leer_post_lead():
         return None
     return {'periodo': 'panel de Smart al ' + m.group(1) if m else 'pestaña Comercial', 'items': items}
 LIMITE_RATIO = 1.3
+# 15/12 (Agustín): para pasar de etapa, la conversión de lead a venta del sitio tiene que ser de 4 a 5% o más.
+CONV_VENTA_OBJ = 4.0
 REMARKETING_NAMES = ['Remarketing']
 TRAFICO_SITIO_NAMES = ['Tráfico al Sitio']
 META_SOURCES = {'fb', 'ig', 'an', 'wa', 'th', 'facebook', 'instagram', 'meta', '{{site_source_name}}',
@@ -1805,6 +1807,14 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
     so_n, so_t = cur['sin_origen']
     so_p = so_n / so_t * 100 if so_t else None
 
+    conv_w = prev['web']['ventas'] / prev['web']['leads'] * 100 if prev['web']['leads'] else None
+    conv_f = prev['form']['ventas'] / prev['form']['leads'] * 100 if prev['form']['leads'] else None
+
+    def estado_conv(c):
+        if c is None:
+            return 'nd'
+        return 'ok' if c >= CONV_VENTA_OBJ else ('warn' if c >= CONV_VENTA_OBJ * 0.75 else 'bad')
+
     def estado_ratio(r):
         if r is None:
             return 'nd'
@@ -1832,10 +1842,14 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
         {'s': 'nd', 't': 'GA4 muestra los leads de Meta por campaña (etapa 1)',
          'd': 'Hoy GA4 ve {} de {} leads de pauta del Excel. Depende de Smart'.format(num(cur['web']['ga4leads']), num(cur['web']['leads'])),
          'v': '—', 'o': 'objetivo: sí'},
+        {'s': estado_conv(conv_w), 't': 'Conversión de lead a venta del sitio (etapa 2)',
+         'd': '{}: {} ventas de {} leads del sitio. Formulario: {}. Solo cuenta las ventas informadas en el Excel de Lu'.format(
+             prev['label'], num(prev['web']['ventas']), num(prev['web']['leads']), pct(conv_f, 1) if conv_f is not None else '—'),
+         'v': pct(conv_w, 1) if conv_w is not None else '—', 'o': 'objetivo: 4% o más'},
         {'s': 'info', 't': 'Costo por venta del sitio (referencia)',
          'd': '{}: {} contra {}. Ventas del sitio: {}'.format(prev['label'], money(prev['web']['inv'] / prev['web']['ventas'] if prev['web']['ventas'] else None),
                                                               money(prev['form']['inv'] / prev['form']['ventas'] if prev['form']['ventas'] else None), num(prev['web']['ventas'])),
-         'v': fx(cpv_r), 'o': 'condición de etapa 2 a definir'},
+         'v': fx(cpv_r), 'o': 'referencia'},
         {'s': 'info', 't': 'Leads del sitio contra formulario', 'd': 'Se espera que baje al pasar inversión al sitio: no frena el avance',
          'v': pct(cur['web']['leads'] / cur['form']['leads'] * 100, 0) if cur['form']['leads'] else '—', 'o': cur['label']},
     ]
@@ -2098,6 +2112,7 @@ TS_PAUTA_HTML = r"""<div class="ts-wrap" id="traspaso">
       <li>Visitas de pauta: sesiones de GA4 para Google (planilla de Tomás) y visitas a la página registradas por Meta para sus campañas, porque GA4 no separa Meta por campaña. Embudo y tabla usan el mismo total.</li>
       <li>GA4 registra solo una parte de los leads de pauta del Excel (el resto llega sin origen). Por eso las conversiones se calculan con los leads del Excel.</li>
       <li>La venta se lee sobre el último mes cerrado: las del mes en curso se cargan con demora. Con 2 o 3 ventas por mes en el sitio, cada venta mueve mucho los números.</li>
+      <li>Condición de la etapa 2 (definida por BRUM el 15/12): de cada 100 leads del sitio, al menos 4 terminan en venta. Verde desde 4%, amarillo desde 3%. Solo cuenta las ventas informadas: puede haber ventas que no se registran (leads que nunca respondieron o concesionarios que no avisaron).</li>
       <li>El ancho de cada barra del embudo es proporcional a la raíz del volumen, para que los pasos chicos se vean.</li>
     </ul>
   </details>
