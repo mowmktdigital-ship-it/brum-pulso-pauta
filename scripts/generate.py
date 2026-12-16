@@ -1645,13 +1645,31 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
     eventos = _ts_tabla(load_optional('ga4_eventos.json', []))
     paginas = _ts_tabla(load_optional('ga4_paginas.json', []))
     llegadas = _ts_tabla(load_optional('ga4_llegadas.json', []))
-    navegacion = _ts_tabla(load_optional('ga4_navegacion.json', []))
+    # 16/12: "GA4 Navegación" pasa las 20.000 filas y viene ordenada por mes: el mes en curso queda al final.
+    # Las filas que siguen se leen en tandas de 20.000: ga4_navegacion_2.json, ga4_navegacion_3.json, …
+    nav_tandas = [load_optional('ga4_navegacion.json', [])]
+    while len(nav_tandas) < 12:
+        t = load_optional('ga4_navegacion_{}.json'.format(len(nav_tandas) + 1), [])
+        if not t:
+            break
+        nav_tandas.append(t)
+    navegacion = _ts_tabla([f for t in nav_tandas for f in t])
     no_ficha = ('/marcas/', '/herramientas', '/notas', '/panel', '/videos', '/buscar', '/recomendador')
 
     def es_ficha(p):
         p = str(p or '').strip().split('?')[0]
         return p.count('/') == 2 and not p.startswith(no_ficha)
 
+    PUERTAS = ('Home', 'Ficha de un auto', 'Buscador', 'Página de marca', 'Otras puertas')
+
+    def puerta(pag):
+        if pag in ('', '/'):
+            return 'Home'
+        if es_ficha(pag):
+            return 'Ficha de un auto'
+        return 'Buscador' if pag.startswith('/buscar') else 'Página de marca' if pag.startswith('/marcas/') else 'Otras puertas'
+
+    acciones = _ts_tabla(load_optional('ga4_llegadas_acciones.json', []))
     PAUTA = ('google', 'meta', 'an')
 
     def es_pauta(fuente, canal):
@@ -1681,17 +1699,29 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                 elif n == 'brum_ver_auto':
                     ver += c
                     hay_ver = True
-            ent = None
+            ent = hizo = None
             lr = [r for r in llegadas if _ts_mes(r) == mes]
             if lr:
-                e = {'home': 0, 'ficha': 0, 'otras': 0}
+                e = {k: 0 for k in PUERTAS}
+                vis = {k: 0 for k in PUERTAS}
                 for r in lr:
                     if not sel(_ts_col(r, 'fuente'), _ts_col(r, 'canal')):
                         continue
                     pag = str(_ts_col(r, 'pagina')).strip().split('?')[0]
                     v = parse_num(_ts_col(r, 'sesiones con')) if any(h.startswith('sesiones con') for h in r) else parse_num(_ts_col(r, 'sesiones'))
-                    e['home' if pag in ('', '/') else 'ficha' if es_ficha(pag) else 'otras'] += v or 0
-                ent = [['Home', e['home']], ['Ficha de un auto', e['ficha']], ['Otras puertas (marcas, herramientas, notas)', e['otras']]]
+                    e[puerta(pag)] += v or 0
+                    vis[puerta(pag)] += parse_num(_ts_col(r, 'sesiones')) or 0
+                ent = [[k, e[k]] for k in PUERTAS if e[k]]
+                # 16/12 (pedido de Agos): qué hicieron según por dónde entraron ("GA4 Llegadas y acciones")
+                ar = [r for r in acciones if _ts_mes(r) == mes]
+                if ar:
+                    ac = {k: [0, 0, 0] for k in PUERTAS}
+                    for r in ar:
+                        i = {'brum_ver_auto': 0, 'brum_unidad_whatsapp': 1, 'brum_chat_whatsapp': 1, 'brum_lead_crm': 2}.get(str(_ts_col(r, 'evento', 'nombre')).strip())
+                        if i is None or not sel(_ts_col(r, 'fuente'), _ts_col(r, 'canal')):
+                            continue
+                        ac[puerta(str(_ts_col(r, 'pagina')).strip().split('?')[0])][i] += parse_num(_ts_col(r, 'sesiones')) or 0
+                    hizo = [[k, vis[k]] + ac[k] for k in PUERTAS if vis[k]]
             nav = None
             nr = [r for r in navegacion if _ts_mes(r) == mes]
             if nr:
@@ -1713,7 +1743,7 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                     dest[g] = dest.get(g, 0) + (parse_num(_ts_col(r, 'vistas')) or 0)
                 orden = ['Buscador', 'Una ficha de auto', 'Recomendador IA', 'Página de marca', 'Herramientas', 'Otras páginas']
                 nav = [[g, dest[g]] for g in orden if dest.get(g)]
-            out[modo] = {'ses': ses, 'eng': eng, 'ent': ent, 'nav': nav, 'wa': wa, 'lead': lead,
+            out[modo] = {'ses': ses, 'eng': eng, 'ent': ent, 'hizo': hizo, 'nav': nav, 'wa': wa, 'lead': lead,
                          'ver': ver if hay_ver else None}
         return out
 
@@ -1915,6 +1945,8 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
     cortadas = [n for n, f in (('GA4 Eventos', 'ga4_eventos.json'), ('GA4 Llegadas', 'ga4_llegadas.json'),
                                ('GA4 Navegación', 'ga4_navegacion.json'), ('GA4 Llegadas y acciones', 'ga4_llegadas_acciones.json'))
                 if len(load_optional(f, [])) - 1 >= 19999]
+    if len(nav_tandas[-1]) < 19999 and 'GA4 Navegación' in cortadas:
+        cortadas.remove('GA4 Navegación')
     aviso = ''
     if cortadas:
         aviso = ('<p class="note warn-note"><b>Datos de GA4 incompletos:</b> {} llegaron al máximo de 20.000 filas que lee el tablero. '
@@ -2211,7 +2243,6 @@ def _ts_sitio_extra(mes_cur, mes_prev):
         return cur or [r for r in t if _ts_mes(r) == mes_prev]
     busq = del_mes('ga4_busquedas.json')
     lleg = del_mes('ga4_llegadas.json')
-    acc = del_mes('ga4_llegadas_acciones.json')
     out = ''
     out += bloque('Qué buscó la gente y no encontró',
                   'Autos que la gente escribió en el buscador del sitio y no le apareció ninguno.',
@@ -2227,9 +2258,6 @@ def _ts_sitio_extra(mes_cur, mes_prev):
     lleg_html = _ts_tabla_html(lleg, [('Página de llegada', ('pagina',)), ('Sesiones', ('sesiones',)), ('Con interacción', ('sesiones con',)), ('Eventos clave', ('eventos',))], orden='sesiones')
     out += bloque('Por dónde entra la gente', 'Las páginas por las que llega la gente y cuántas visitas se quedan. Una página con muchas llegadas y poca interacción pierde gente apenas entra.',
                   lleg_html, 'GA4 Llegadas')
-    out += bloque('Qué hicieron según por dónde entraron', 'Por ejemplo: de los que entraron por la calculadora de patentamiento, cuántos después vieron un auto o pasaron a WhatsApp.',
-                  _ts_tabla_html(acc, [('Página de llegada', ('pagina',)), ('Evento', ('nombre', 'evento')), ('Sesiones', ('sesiones',))], top=25, orden='sesiones'),
-                  'GA4 Llegadas y acciones')
     return out
 
 
@@ -2317,6 +2345,12 @@ table.ts-side td.best{font-weight:700}
 .ts-rrow{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:10px;align-items:center;margin-bottom:9px;font-size:.88em}
 .ts-rrow .num{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
 .ts-bar.bad{background:var(--s-bad)}
+.ts-flow{height:540px;margin:6px 0 4px}.ts-flow svg{display:block;overflow:visible}
+.ts-flow text{paint-order:stroke;stroke:var(--color-bg);stroke-width:4px;stroke-linejoin:round;fill:var(--color-fg);font-size:13px}
+.ts-flow text.v{font-weight:600}.ts-flow text.h{fill:var(--color-fg-muted);font-size:12.5px}
+.ts-flow .fr{fill:var(--ts-web);opacity:.26}.ts-flow .fh{fill:var(--ts-web);opacity:.16}.ts-flow .fl{fill:var(--s-bad);opacity:.18}.ts-flow .nr{fill:var(--ts-web)}.ts-flow .nl{fill:var(--s-bad)}
+.ts-flow-m{display:none}
+@media(max-width:700px){.ts-flow{display:none}.ts-flow-m{display:grid}}
 .ts-pend{border:1px dashed var(--color-fg-muted);border-radius:10px;padding:14px 16px;font-size:.9em;color:var(--color-fg-muted)}
 .ts-pend b{color:var(--color-fg)}.ts-pend span{display:block;margin-top:4px;font-size:.9em}
 .ts-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ts-chips span{border:1px dashed var(--color-fg-muted);border-radius:999px;padding:4px 12px;font-size:.82em;color:var(--color-fg-muted)}
@@ -2441,9 +2475,15 @@ TS_SITIO_HTML = r"""<div id="vista-sitio">
   </section>
   <section class="ts-sec">
     <h2>Ruta del visitante</h2>
-    <p class="section-note">Cada visita entra por una sola puerta, así que cada paso suma 100%: cuántas se quedan, por dónde entran los que se quedan, a dónde van desde la home y qué terminan haciendo.</p>
+    <p class="section-note">Qué hace la gente cuando entra al sitio: cuántos se quedan, por dónde entran y a dónde van desde la home. Cada visita entra por una sola puerta.</p>
     <div class="ts-top"><div class="ts-seg" role="group" aria-label="Qué visitas"><button type="button" id="ts-r-todos" aria-pressed="true">Todas las visitas</button><button type="button" id="ts-r-pauta" aria-pressed="false">Solo pauta</button></div></div>
-    <div class="ts-g2" id="ts-ruta"></div>
+    <div class="ts-flow" id="ts-flow"></div>
+    <div class="ts-g2 ts-flow-m" id="ts-ruta"></div>
+    <p class="ts-do" id="ts-r-read"></p>
+    <h3 class="sub">Qué hicieron según por dónde entraron</h3>
+    <p class="section-note">De cada 100 visitas que entraron por cada puerta, cuántas vieron un auto, pasaron a WhatsApp o dejaron un lead.</p>
+    <div id="ts-hizo"></div>
+    <p class="note">Cuenta visitas. Los leads son los que GA4 pudo asociar a una visita; el dato oficial es el Excel de Lu. "Otras puertas" son herramientas, notas, el recomendador y visitas que GA4 no pudo identificar. El reparto desde la home sale de los clics, por eso va solo en porcentaje.</p>
     <p class="note">GA4 (planilla de Tomás). Solo pauta = Google pago y Meta pago, con Audience Network.</p>
   </section>
   <section class="ts-sec">
@@ -2510,6 +2550,21 @@ TS_JS = r"""<script>
   sitio(key);
  };
  var rMode='todos',sKey='cerrado';
+ var flow=function(R,fue,ent,entT,nav,navT){var f=$('ts-flow');if(!f)return;flowArgs=[R,fue,ent,entT,nav,navT];var W=f.clientWidth,H=f.clientHeight;if(W<500||!R.ses){f.innerHTML='';return}
+  var nw=14,gp=10,Rt=Math.min(215,W*.23),Tp=28,k=(H-Tp-12-5*gp-30)/R.ses,sp=W-Rt-nw,xs=[0,sp*.3,sp*.64,sp];
+  var band=function(x1,y1,x2,y2,h1,h2,c){var m=(x1+x2)/2;return '<path class="'+c+'" d="M'+x1+','+y1+'C'+m+','+y1+' '+m+','+y2+' '+x2+','+y2+'L'+x2+','+(y2+h2)+'C'+m+','+(y2+h2)+' '+m+','+(y1+h1)+' '+x1+','+(y1+h1)+'Z"/>'};
+  var node=function(x,y,h,c){return '<rect class="'+c+'" x="'+x+'" y="'+y+'" width="'+nw+'" height="'+Math.max(2,h)+'" rx="2"/>'};
+  var lab=function(x,y,a,b){return '<text x="'+x+'" y="'+y+'">'+esc(a)+'</text><text class="v" x="'+x+'" y="'+(y+17)+'">'+esc(b)+'</text>'};
+  var s='',t='',hF=fue*k,hQ=R.eng*k,yQ=Tp+hF+12;
+  ['Entraron','¿Se quedaron?','Por dónde entraron',nav&&navT?'Desde la home fueron a':''].forEach(function(h,i){t+='<text class="h" x="'+xs[i]+'" y="14">'+h+'</text>'});
+  s+=band(nw,Tp,xs[1],Tp,hF,hF,'fl')+band(nw,Tp+hF,xs[1],yQ,hQ,hQ,'fr')+node(0,Tp,R.ses*k,'nr')+node(xs[1],Tp,hF,'nl')+node(xs[1],yQ,hQ,'nr');
+  t+=lab(nw+8,Tp+hF+hQ/2,'Visitas',fmt(R.ses))+lab(xs[1]+nw+8,Tp+hF/2-6,'Se fueron sin interactuar',fmt(fue)+' · '+pct(fue/R.ses*100))+lab(xs[1]+nw+8,yQ+hQ/2-6,'Se quedaron',fmt(R.eng)+' · '+pct(R.eng/R.ses*100));
+  if(ent&&entT){var y=yQ,off=0,ly=-99;ent.forEach(function(e){var h=e[1]/entT*hQ;s+=band(xs[1]+nw,yQ+off,xs[2],y,h,h,'fr')+node(xs[2],y,h,'nr');var yl=Math.max(y+h/2-6,ly+38);ly=yl;t+=lab(xs[2]+nw+8,yl,e[0],fmt(e[1])+' · '+pct(e[1]/entT*100));
+    if(e[0]==='Home'&&nav&&navT){var tot=H-Tp-30-(nav.length-1)*gp,o=0,yy=Tp,l2=-99,av=Math.min(tot,Math.max(h,tot*.8));nav.forEach(function(n){var q=n[1]/navT,a=q*h,b=q*av;s+=band(xs[2]+nw,y+o,xs[3],yy,a,b,'fh')+node(xs[3],yy,b,'nr');var z=Math.max(yy+b/2-6,l2+38);l2=z;t+=lab(xs[3]+nw+8,z,n[0],pct(q*100)+' de los clics');o+=a;yy+=b+gp})}
+    off+=h;y+=h+gp})}
+  f.innerHTML='<svg width="'+W+'" height="'+H+'" role="img" aria-label="Ruta del visitante">'+s+t+'</svg>'};
+ var flowArgs=null;
+ if($('ts-flow')&&window.ResizeObserver)new ResizeObserver(function(){if(flowArgs)flow.apply(null,flowArgs)}).observe($('ts-flow'));
  var ruta=function(){var el=$('ts-ruta');if(!el)return;var R=(T.V[sKey].ruta||{})[rMode]||{};
   ['todos','pauta'].forEach(function(x){$('ts-r-'+x).setAttribute('aria-pressed',x===rMode)});
   var rows=function(a,base,bad){return a.map(function(x){var w=base?x[1]/base*100:0;return '<div class="ts-rrow"><span>'+esc(x[0])+'</span><span class="ts-track"><span class="ts-bar'+(bad&&bad(x[0])?' bad':'')+'" style="width:'+w+'%"></span></span><span class="num">'+fmt(x[1])+' · '+pct(w)+'</span></div>'}).join('')};
@@ -2518,6 +2573,17 @@ TS_JS = r"""<script>
   var fue=Math.max(0,(R.ses||0)-(R.eng||0)),ent=R.ent,entT=ent?ent.reduce(function(a,x){return a+x[1]},0):0,nav=R.nav,navT=nav?nav.reduce(function(a,x){return a+x[1]},0):0;
   var h=box(R.ses?'1. De '+fmt(R.ses)+' visitas':'1. Visitas',R.ses?rows([['Se quedaron',R.eng],['Se fueron sin interactuar',fue]],R.ses,function(l){return l.indexOf('Se fueron')===0}):'<p class="note">Sin datos de GA4 en la planilla de Tomás.</p>');
   h+=box('2. Los que se quedaron entraron por',ent&&entT?rows(ent,entT):pend('Por qué página entró cada visita: la home, la ficha de un auto (Oportunidades y Remarketing llevan directo) u otras puertas.','GA4 Llegadas'));
+  var mn=T.V[sKey].label;flow(R,fue,ent,entT,nav,navT);
+  var hz=R.hizo||[];
+  if($('ts-hizo')){var tot=['Todas las puertas',0,0,0,0];hz.forEach(function(x){for(var q=1;q<5;q++)tot[q]+=x[q]});
+   var mx=[0,0,0,0,0];hz.forEach(function(x){if(x[1]>=100)for(var q=2;q<5;q++)mx[q]=Math.max(mx[q],x[q]/x[1])});
+   var ce=function(x,q,b){var v=x[1]?x[q]/x[1]:0;return '<td class="num">'+(b&&x[1]>=100&&v&&v===mx[q]?'<b style="color:var(--ts-web)">':'<span>')+pct(v*100)+(b&&x[1]>=100&&v&&v===mx[q]?'</b>':'</span>')+' <small style="color:var(--color-fg-muted)">('+fmt(x[q])+')</small></td>'};
+   var tr=function(x,b){return '<tr'+(b?'':' style="font-weight:600"')+'><td>'+esc(x[0])+'</td><td class="num">'+fmt(x[1])+'</td>'+ce(x,2,b)+ce(x,3,b)+ce(x,4,b)+'</tr>'};
+   $('ts-hizo').innerHTML=hz.length?'<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Entraron por · '+esc(mn)+'</th><th class="num">Visitas</th><th class="num">Vieron un auto</th><th class="num">Pasaron a WhatsApp</th><th class="num">Dejaron un lead</th></tr></thead><tbody>'+hz.map(function(x){return tr(x,true)}).join('')+tr(tot,false)+'</tbody></table></div>':pend('Qué hizo cada visita según la puerta de entrada.','GA4 Llegadas y acciones');}
+  if($('ts-r-read')){var t='<b>Cómo se lee:</b> de '+fmt(R.ses)+' visitas, '+pct(R.ses?fue/R.ses*100:0)+' se fueron sin interactuar.';
+   if(ent&&entT){var e0=ent.slice().sort(function(a,b){return b[1]-a[1]})[0];t+=' De las que se quedaron, la puerta más usada fue <b>'+esc(e0[0])+'</b> ('+pct(e0[1]/entT*100)+').'}
+   if(nav&&navT){var n0=nav.slice().sort(function(a,b){return b[1]-a[1]})[0],nr=nav.filter(function(x){return x[0]==='Recomendador IA'})[0];t+=' Desde la home, '+pct(n0[1]/navT*100)+' de los clics fue a <b>'+esc(n0[0])+'</b>'+(nr?' y '+pct(nr[1]/navT*100)+' al recomendador':'')+'.'}
+   $('ts-r-read').innerHTML=t}
   h+=box('3. Desde la home fueron a (de cada 100 clics)',nav&&navT?rows(nav,navT):pend('A dónde va la gente después de la home: buscador, una ficha, el recomendador, una marca o herramientas.','GA4 Navegación'));
   var k=function(l,v,say){return '<div class="ts-rrow"><span>'+esc(l)+'</span><span class="note" style="margin:0">'+esc(say)+'</span><span class="num"><b>'+(v==null?'pendiente':fmt(v))+'</b></span></div>'};
   h+=box('4. Qué terminaron haciendo',k('Vieron un auto',R.ver,'brum_ver_auto')+k('Pasaron a WhatsApp',R.wa,'ficha y chat')+k('Dejaron un lead',R.lead,'brum_lead_crm')+'<p class="note">Cantidad de eventos del mes.</p>');
