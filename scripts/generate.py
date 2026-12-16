@@ -2090,7 +2090,15 @@ def _ts_reco_html(mes_cur, mes_prev, minimo=30):
         res += (' En {} pasaban a WhatsApp {} de cada 100 que seguían la charla y ahora {}: antes de sacar conclusiones, confirmar con Smart '
                 'si es una caída real o un cambio en la medición.').format(nombre(mes_a).lower(), num(ant[3] / ant[2] * 100), num(cur[3] / cur[2] * 100))
     res += '</p>'
-    return res + tabla + ('<p class="note">El 100 de la primera fila es el punto de partida: todas las personas que entraron. Cuenta personas (aproximado) en la página /recomendador. Todavía no se puede ver en qué respuesta abandonan ni por qué: '
+    # 16/12 (pedido de Agos): la lectura en una frase, siempre con los números del día
+    va = [max(0, sigue[k - 1] - sigue[k]) for k in (1, 2, 3)]
+    def vb(n, uno, varios):
+        return '{} {}'.format(num(n), uno if n == 1 else varios)
+    lectura = ('<p class="ts-do"><b>Cómo se lee:</b> de cada 100 personas que entran al recomendador, {}, {}, {} y {}. '
+               'Que no pasen a WhatsApp no quiere decir que se hayan ido del sitio: pueden haber seguido mirando autos, y con estos datos no lo podemos ver.</p>').format(
+                   vb(va[0], 'no empieza la charla', 'no empiezan la charla'), vb(va[1], 'la empieza pero no la sigue', 'la empiezan pero no la siguen'),
+                   vb(va[2], 'charla y no pasa a WhatsApp', 'charlan y no pasan a WhatsApp'), vb(sigue[3], 'pasa', 'pasan'))
+    return res + tabla + lectura + ('<p class="note">El 100 de la primera fila es el punto de partida: todas las personas que entraron. Cuenta personas (aproximado) en la página /recomendador. Todavía no se puede ver en qué respuesta abandonan ni por qué: '
                           'esos datos se registran desde el 14/12 y llegan casi vacíos. Fuente: GA4.</p>')
 
 
