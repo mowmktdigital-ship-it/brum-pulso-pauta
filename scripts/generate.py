@@ -2058,6 +2058,146 @@ def _ts_reco_html(mes_cur, mes_prev, minimo=30):
                           'esos datos se registran desde el 14/12 y llegan casi vacíos. Fuente: GA4.</p>')
 
 
+# Marcas y modelos que la gente busca y que no están en el sitio. Primero se mira siempre el catálogo: si un día se suman, salen solos de acá.
+BUSQ_FUERA = {'jac': 'JAC', 'soueast': 'Soueast', 'iveco': 'Iveco Daily', 'daily': 'Iveco Daily', 'sprinter': 'Mercedes-Benz Sprinter'}
+BUSQ_DISCONTINUADOS = {'etios': 'Toyota Etios', 'focus': 'Ford Focus', 'fiesta': 'Ford Fiesta', 'ecosport': 'Ford EcoSport',
+                       'golf trend': 'VW Gol Trend', 'gol trend': 'VW Gol Trend', 'suran': 'VW Suran', 'voyage': 'VW Voyage', 'bora': 'VW Bora',
+                       'palio': 'Fiat Palio', 'siena': 'Fiat Siena', 'punto': 'Fiat Punto', 'corsa': 'Chevrolet Corsa', 'aveo': 'Chevrolet Aveo',
+                       'agile': 'Chevrolet Agile', 'clio': 'Renault Clio', 'fluence': 'Renault Fluence', '206': 'Peugeot 206', '207': 'Peugeot 207'}
+BUSQ_ALIAS = {'vw': 'volkswagen', 'mercedes': 'mercedes benz', 'chevy': 'chevrolet', 'cherry': 'chery',
+              'hiunday': 'hyundai', 'hyunday': 'hyundai', 'hiundai': 'hyundai'}
+
+
+def _ts_busq_norm(t):
+    t = str(t or '').strip().lower()
+    for a, b in (('á', 'a'), ('é', 'e'), ('ë', 'e'), ('í', 'i'), ('ó', 'o'), ('ú', 'u'), ('ü', 'u')):
+        t = t.replace(a, b)
+    return ' '.join(re.sub(r'[^a-z0-9ñ ]+', ' ', t).split())
+
+
+def _ts_busquedas_html(busq, visibles=10):
+    """16/12 (pedido de Agos): agrupa las búsquedas sin resultados por el auto que se quería encontrar y separa
+    "lo tenemos y el buscador no lo encuentra" de "no lo tenemos"."""
+    import difflib
+    # Catálogo: lo que aparece en GA4 (fichas vistas y evento de ver auto), de todos los meses
+    marcas, modelos = {}, {}
+    for r in _ts_tabla(load_optional('ga4_autos.json', [])):
+        ma, mo = str(_ts_col(r, 'marca')).strip(), str(_ts_col(r, 'modelo')).strip()
+        if ma.lower() in NO_SET or mo.lower() in NO_SET:
+            continue
+        marcas[_ts_busq_norm(ma)] = ma
+        if len(_ts_busq_norm(mo)) >= 2:
+            modelos.setdefault(_ts_busq_norm(mo), ma + ' ' + mo)
+    for f in ('ga4_paginas.json', 'ga4_recomendador.json', 'ga4_llegadas.json'):
+        for r in _ts_tabla(load_optional(f, [])):
+            m = re.match(r'^/([a-z0-9-]+)/([a-z0-9-]+)', str(_ts_col(r, 'pagina')).strip())
+            if not m or m[1] in ('marcas', 'herramientas', 'notas', 'panel', 'videos', 'buscar', 'recomendador'):
+                continue
+            ma = marcas.setdefault(m[1].replace('-', ' '), m[1].replace('-', ' ').title())
+            w = m[2].split('-')[0]
+            if len(w) >= 4 and w not in ('nuevo', 'nueva', 'great') and not any(k.split()[0] == w for k in modelos):
+                modelos[w] = ma + ' ' + w.capitalize()
+
+    def parecido(t, opciones):
+        if t in opciones:
+            return t
+        if len(t) < 5 or (opciones is marcas and len(t) < 6):
+            return None
+        c = difflib.get_close_matches(t, [o for o in opciones if len(o) >= 5], 1, 0.75)
+        return c[0] if c else None
+
+    def clasificar(t):
+        """(grupo, nombre): 'tenemos' | 'no' | 'disc' | None"""
+        pal = t.split()
+        marca, resto = None, pal
+        for n in (2, 1):
+            if marca is None and len(pal) >= n:
+                q = ' '.join(pal[:n])
+                k = parecido(BUSQ_ALIAS.get(q, q), marcas)
+                if k and not (n == 2 and parecido(BUSQ_ALIAS.get(pal[0], pal[0]), marcas)):
+                    marca, resto = k, pal[n:]
+        if resto and resto[0] == 'benz':
+            resto = resto[1:]
+        rt = ' '.join(resto)
+        if marca and not rt:
+            return ('filtro' if t == marca else 'tenemos'), marcas[marca]
+        propios = {k: v for k, v in modelos.items() if not marca or v.startswith(marcas[marca])}
+        partes = {' '.join(resto[a:b]) for a in range(len(resto)) for b in range(a + 1, len(resto) + 1)}
+        partes = [q for q in partes if q in propios and not (len(q) < 3 and not marca)]
+        if partes:  # la parte más larga que sea un modelo del catálogo
+            q = max(partes, key=len)
+            exacto = q == rt and (not marca or t.startswith(marca + ' '))
+            return ('filtro' if exacto else 'tenemos'), propios[q]
+        for dic, g in ((BUSQ_DISCONTINUADOS, 'disc'), (BUSQ_FUERA, 'no')):
+            for k, v in dic.items():
+                if re.search(r'(^| )' + k + r'( |$)', t) or t.startswith(k):
+                    return g, v
+        k = parecido(rt, propios)
+        if k:
+            return 'tenemos', propios[k]
+        return None, t
+
+    con, sin, crudo = set(), {}, {}
+    for r in busq:
+        crudo_t = str(_ts_col(r, 'texto')).strip()
+        t = _ts_busq_norm(crudo_t)
+        if crudo_t.lower() in NO_SET or not t:
+            continue
+        if str(_ts_col(r, 'resultados')).strip() == '0':
+            sin[t] = sin.get(t, 0) + (parse_num(_ts_col(r, 'usuarios')) or 0)
+            crudo.setdefault(t, crudo_t)
+        else:
+            con.add(t)
+    if not sin:
+        return ''
+    filtrados = [t for t in sin if t in con]  # a otras personas el mismo texto sí les dio autos: suele ser por filtros
+    grupos, dudosos = {}, []
+    catalogo = list(marcas) + list(modelos)
+    for t, n in sin.items():
+        if t in con:
+            continue
+        # a medio escribir: es el comienzo de otra búsqueda o de un nombre del catálogo
+        if (len(t) < 3 and t not in BUSQ_ALIAS) or any(o != t and o.startswith(t) for o in list(sin) + list(con) + catalogo):
+            if t not in BUSQ_ALIAS and t not in catalogo:
+                continue
+        g, nombre = clasificar(t)
+        if g:
+            grupos.setdefault(g, {}).setdefault(nombre, []).append((n, crudo[t]))
+        elif len(t) >= 4 and re.search('[aeiou]', t):
+            dudosos.append(crudo[t])
+
+    def tabla(g):
+        fs = sorted(((sum(n for n, _ in v), k, [x for _, x in sorted(v, key=lambda z: -z[0])]) for k, v in grupos.get(g, {}).items()), key=lambda x: (-x[0], x[1]))
+        def t(xs):
+            return ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Auto o marca</th><th>Lo escribieron así</th><th class="num">Personas</th></tr></thead><tbody>'
+                    + ''.join('<tr><td class="wrap">{}</td><td class="wrap">{}</td><td class="num">{}</td></tr>'.format(
+                        esc(k), esc(', '.join(v[:4])), num(n)) for n, k, v in xs) + '</tbody></table></div>')
+        if not fs:
+            return '<p class="note">Ninguno por ahora.</p>'
+        if len(fs) <= visibles + 3:  # no esconder una o dos filas
+            return t(fs)
+        return t(fs[:visibles]) + ('<details><summary>Ver los otros {}</summary>{}</details>'.format(len(fs) - visibles, t(fs[visibles:])) if len(fs) > visibles else '')
+
+    out = ('<h3 class="sub">Lo tenemos, pero el buscador no lo encuentra</h3>'
+           '<p class="section-note">Para corregir en el buscador: que reconozca siglas, errores de tipeo y otras formas de escribir el nombre.</p>' + tabla('tenemos')
+           + '<h3 class="sub">No lo tenemos</h3><p class="section-note">No vimos fichas de estos autos en GA4. Confirmar con BRUM si conviene sumarlos.</p>' + tabla('no'))
+    if grupos.get('disc'):
+        out += ('<h3 class="sub">Modelos que ya no se venden 0km</h3><p class="section-note">Se puede mostrar una alternativa 0km en lugar de una página vacía.</p>' + tabla('disc'))
+    if grupos.get('filtro'):
+        bien = sorted(grupos['filtro'], key=str.lower)
+        out += ('<details><summary>Bien escritos y sin resultados ({})</summary><p class="note">Los tenemos y el nombre está bien escrito: '
+                'lo más probable es que la persona tuviera filtros puestos. {}.</p></details>').format(len(bien), esc(', '.join(bien)))
+    if dudosos:
+        out += '<details><summary>Sin clasificar ({})</summary><p class="note">{}</p></details>'.format(len(dudosos), esc(', '.join(sorted(dudosos, key=str.lower)[:40])))
+    out += ('<div class="note"><b>Cómo leer esta tabla</b><ul style="margin:6px 0 0;padding-left:18px">'
+            '<li>"Personas" es aproximado: quien probó dos formas de escribirlo cuenta dos veces.</li>'
+            '<li>Son pocos casos: el texto que busca la gente se registra desde el 14/12.</li>'
+            '<li>No se incluyen textos a medio escribir{}.</li>'
+            '</ul>Fuente: GA4.</div>').format(
+                ' ni {} textos que a otras personas sí les mostraron autos'.format(len(filtrados)) if filtrados else '')
+    return out
+
+
 def _ts_sitio_extra(mes_cur, mes_prev):
     """Bloques que se activan solos cuando Tomás carga las pestañas pedidas el 11/12."""
     def bloque(titulo, que, cuerpo, pedido):
@@ -2073,9 +2213,9 @@ def _ts_sitio_extra(mes_cur, mes_prev):
     lleg = del_mes('ga4_llegadas.json')
     acc = del_mes('ga4_llegadas_acciones.json')
     out = ''
-    out += bloque('Búsquedas sin resultados', 'Lo que la gente busca en el catálogo y no encuentra: modelos sin cargar, otras formas de escribirlos o categorías que faltan.',
-                  _ts_tabla_html(busq, [('Texto buscado', ('texto',)), ('Búsquedas', ('cantidad',)), ('Personas', ('usuarios',))],
-                                 orden='cantidad', claves=['texto'], filtro=lambda r: str(_ts_col(r, 'resultados')).strip() == '0'), 'GA4 Búsquedas')
+    out += bloque('Qué buscó la gente y no encontró',
+                  'Autos que la gente escribió en el buscador del sitio y no le apareció ninguno.',
+                  _ts_busquedas_html(busq), 'GA4 Búsquedas')
     autos_html, autos_mes = _ts_autos_html(mes_cur, mes_prev)
     out += bloque('Autos más vistos contra más consultados',
                   'De cada 100 personas que vieron la ficha de un auto, cuántas tocaron el botón de WhatsApp para consultar. '
