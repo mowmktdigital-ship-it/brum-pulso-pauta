@@ -956,6 +956,43 @@ def calc_signals(excel_rows, summary, google_raw, resumen_values, presupuesto, n
             det = 'Último día del mes'
         sig['ritmo'] = {'valor': actual, 'estado': sig['proy']['estado'], 'detalle': det,
                         'contexto': '{} leads reales en {} días (Excel de Lu)'.format(num(leads), d_trans)}
+
+    # 6 · 16/12 (pedido de BRUM): CPL objetivo y cuánto tiene que bajar. No van a sumar presupuesto, así que la
+    # forma de llegar al objetivo es bajar el costo por lead. El valor va a salir del CRM; mientras tanto se puede
+    # cargar en la pestaña "Presupuesto" (fila "CPL objetivo") o en presupuesto.json ("cpl_objetivo").
+    meta_cpl = presupuesto_mes(presupuesto, now, 'cpl_objetivo')
+    ref = ''
+    if pres and objetivo and leads and cur and cur.get('leads') and cpl:
+        tope = pres / (objetivo * cur['leads'] / leads)
+        ref = 'Referencia calculada: con el presupuesto y el objetivo de leads del mes, el máximo sería {}.'.format(money(tope))
+    if cpl is None:
+        sig['cplobj'] = {'estado': 'nodata', 'texto': 'Sin dato', 'detalle': 'No se encontró el costo por lead del mes', 'contexto': ''}
+    elif not meta_cpl:
+        sig['cplobj'] = {'estado': 'nodata', 'texto': 'A definir', 'unidad': '', 'label': 'Falta el objetivo',
+                         'detalle': 'Hoy el lead de pauta cuesta {}. Cuando BRUM defina el objetivo, acá se ve cuánto tiene que bajar en %.'.format(money(cpl)),
+                         'contexto': ref}
+    else:
+        baja = (cpl - meta_cpl) / cpl * 100
+        sig['cplobj'] = {'estado': 'ok' if baja <= 0 else ('warn' if cpl <= meta_cpl * 1.15 else 'bad'),
+                         'texto': 'En objetivo' if baja <= 0 else 'Bajar ' + pct(baja, 0), 'unidad': '',
+                         'detalle': 'Objetivo: {} por lead. Hoy: {}.'.format(money(meta_cpl), money(cpl)), 'contexto': ref}
+
+    # 7 · 16/12 (pedido de BRUM): conversión de lead a venta de la pauta. Se lee en el último mes cerrado.
+    bl = resumen_blocks(resumen_values)
+    def conv(i):
+        t = (bl.get(i % 12) or {}).get('total paid') or {}
+        return (t['ventas'] / t['leads'] * 100, t['ventas'], t['leads']) if t.get('leads') and t.get('ventas') is not None else None
+    ci, cc, ca = now.month - 2, conv(now.month - 2), conv(now.month - 3)
+    cv = conv(now.month - 1)
+    nm = lambda i: MESES[i % 12].lower()
+    if cc:
+        sig['conv'] = {'estado': 'nometa', 'label': 'Sin meta', 'texto': pct(cc[0], 2),
+                       'detalle': '{} ventas de {} leads de pauta en {}{}'.format(num(cc[1]), num(cc[2]), nm(ci),
+                                                                           '. En {} fue {}'.format(nm(ci - 1), pct(ca[0], 2)) if ca else ''),
+                       'contexto': ('{} va {} ({} de {}), pero las ventas se cargan con demora. '.format(nm(now.month - 1).capitalize(), pct(cv[0], 2), num(cv[1]), num(cv[2])) if cv else '')
+                                   + 'El detalle por canal está más abajo.'}
+    else:
+        sig['conv'] = {'estado': 'nodata', 'texto': 'Sin dato', 'detalle': 'No se encontró el mes cerrado en la pestaña Resumen', 'contexto': ''}
     return sig
 
 
@@ -981,10 +1018,14 @@ def render_signals(sig, week_ago):
                 'gasto_proy': sig['gasto']['valor'], 'extra': sig['extra']['valor'],
                 'ritmo': sig['ritmo']['valor']}[key]
 
+    vis = sig.get('visitas') or {'estado': 'nodata', 'texto': 'Sin dato', 'detalle': 'Faltan las visitas al sitio', 'contexto': ''}
     cards = [
         # 01/12: la tarjeta de objetivo de leads vive en la pestaña Comercial; acá queda la barra de avance.
         ('¿El lead pago está caro o barato?', money(sig['cpl']['valor']) if sig['cpl']['valor'] is not None else '—',
          'costo por lead de la pauta', sig['cpl'], delta('cpl_pauta', money, False)),
+        ('¿Cuánto tiene que bajar el costo por lead?', sig['cplobj']['texto'], '', sig['cplobj'], ''),
+        ('¿Cuántos leads se convierten en venta?', sig['conv']['texto'], 'de los leads de pauta compra', sig['conv'], ''),
+        ('¿Cuántas visitas pagas al sitio dejan un lead?', vis['texto'], 'de las visitas deja sus datos', vis, ''),
         ('¿Vamos bien de ritmo de gasto?', money_m(sig['gasto']['valor']),
          'gasto proyectado a fin de mes', sig['gasto'], delta('gasto_proy', money_m, None)),
         ('Presupuesto extra para cumplir el objetivo · estimado',
@@ -1002,7 +1043,7 @@ def render_signals(sig, week_ago):
             '<div class="sig-value">{valor} <span class="sig-unit">{unidad}</span></div>'
             '<div class="sig-detail">{detalle}</div>{delta}'
             '<div class="sig-context">{contexto}</div></div>'
-        ).format(estado=s['estado'], titulo=esc(titulo), label=ESTADO_LABELS[s['estado']], valor=esc(valor),
+        ).format(estado=s['estado'], titulo=esc(titulo), label=s.get('label') or ESTADO_LABELS[s['estado']], valor=esc(valor),
                  unidad=esc(unidad), detalle=esc(s['detalle']), delta=d, contexto=esc(s.get('contexto', '')))
     return out
 
@@ -1615,6 +1656,84 @@ def _ts_mes_ant(y, m):
     return (y - 1, 12) if m == 1 else (y, m - 1)
 
 
+def render_opo_anuncios(now):
+    """16/12 (pedido de Lu): pestaña "Oportunidades por anuncio" de su Excel, por marca y con el detalle de cada anuncio."""
+    tit = '<section class="ts-sec"><h2>Oportunidades por anuncio</h2>'
+    pend = (tit + '<div class="ts-pend"><b>Pendiente de datos.</b> Cuánto gastó y cuántos leads reales trajo cada anuncio de Oportunidades.'
+            '<span>Se completa con la pestaña "Oportunidades por anuncio" del Excel de Lu.</span></div></section>')
+    try:
+        filas = load_optional('opo_anuncios_values.json', [])
+        h = next((i for i, r in enumerate(filas) if r and str(r[0]).strip().lower().startswith('conjunto')), None)
+        if h is None:
+            return pend
+        marcas, cur = [], None
+        for r in filas[h + 1:]:
+            r = [str(x).strip() for x in r] + [''] * (9 - len(r))
+            if r[0].upper() == 'TOTAL':
+                break
+            d = {'inv': parse_num(r[4]) or 0, 'meta': parse_num(r[5]) or 0, 'real': parse_num(r[6]) or 0}
+            if r[0]:
+                cur = dict(d, nombre=r[0], ads=[])
+                marcas.append(cur)
+            elif r[1] and cur is not None:
+                cur['ads'].append(dict(d, nombre=r[1], estado=r[3]))
+        marcas = [m for m in marcas if m['inv'] > 0]
+        if not marcas:
+            return pend
+        inv, real = sum(m['inv'] for m in marcas), sum(m['real'] for m in marcas)
+        prom = inv / real if real else None
+        cpl = lambda x: x['inv'] / x['real'] if x['real'] else None
+        marcas.sort(key=lambda m: (cpl(m) is None, cpl(m) or 0, -m['inv']))
+        tope = max([cpl(m) for m in marcas if cpl(m)] or [1])
+        def color(x):
+            c = cpl(x)
+            if c is None or prom is None:
+                return 'var(--s-bad)'
+            return 'var(--s-ok)' if c <= prom else 'var(--s-warn)' if c <= prom * 1.3 else 'var(--s-bad)'
+        def plural(n):
+            return '{} lead{}'.format(num(n), '' if n == 1 else 's')
+        cuerpo = ''
+        for m in marcas:
+            c = cpl(m)
+            barra = ('<span class="ts-track"><span class="ts-bar" style="width:{:.0f}%;background:{}"></span></span>'.format(c / tope * 100, color(m))
+                     if c else '<span class="oa-sin">Gastó y no trajo leads</span>')
+            ads = ''
+            for a in sorted(m['ads'], key=lambda a: -a['inv']):
+                if a['inv'] < 1:
+                    continue
+                ads += '<tr><td style="white-space:normal">{}</td><td>{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td></tr>'.format(
+                    esc(a['nombre']), esc(a['estado']), money(a['inv']), num(a['meta']), num(a['real']), money(cpl(a)) if cpl(a) else 'Sin leads')
+            cuerpo += ('<details class="oa"><summary><span class="oa-m">{}</span>{}<span class="num"><b>{}</b></span><span class="num oa-s">{} · {}</span></summary>'
+                       '<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Anuncio</th><th>Estado</th><th class="num">Inversión</th><th class="num">Leads según Meta</th>'
+                       '<th class="num">Leads reales</th><th class="num">Costo por lead real</th></tr></thead><tbody>{}</tbody></table></div></details>').format(
+                           esc(m['nombre']), barra, money(c) if c else '—', plural(m['real']), money_m(m['inv']) if m['inv'] >= 1e6 else money(m['inv']), ads)
+        con = [m for m in marcas if cpl(m)]
+        ads = [(m, a) for m in marcas for a in m['ads']]
+        sin = [(m, a) for m, a in ads if not a['real'] and a['inv'] >= 1]
+        gsin = sum(a['inv'] for _, a in sin)
+        mayor = max(sin, key=lambda t: t[1]['inv']) if sin else None
+        res = '<p class="ts-do"><b>Más barato:</b> {} ({} por lead). <b>Más caro:</b> {} ({}).'.format(esc(con[0]['nombre']), money(cpl(con[0])), esc(con[-1]['nombre']), money(cpl(con[-1]))) if con else '<p class="ts-do">'
+        if sin:
+            res += ' <b>Anuncios sin leads reales:</b> {} de {}, con {} gastados ({} del total). El que más gastó: {}, de {} ({}).'.format(
+                len(sin), sum(1 for _, a in ads if a['inv'] >= 1), money(gsin), pct(gsin / inv * 100, 0), esc(mayor[1]['nombre']), esc(mayor[0]['nombre']), money(mayor[1]['inv']))
+        res += '</p>'
+        per = re.search(r'del (\d{1,2}/\d{1,2})/\d{4} al (\d{1,2}/\d{1,2}/\d{4})', ' '.join(str(x) for r in filas[:h] for x in r))
+        sub = 'Campaña "Oportunidades en el sitio web"{}: {} invertidos, {} reales, {} por lead. Tocá una marca para ver sus anuncios.'.format(
+            ', del {} al {}'.format(per[1], per[2]) if per else '', money(inv), plural(real), money(prom) if prom else '—')
+        return (tit + '<p class="section-note">' + sub + '</p>' + res
+                + '<div class="ts-panel" style="margin-top:12px"><div class="ts-lab" style="margin-bottom:8px">Costo por lead real de cada marca</div>' + cuerpo + '</div>'
+                + '<div class="note"><b>Cómo leer este gráfico</b><ul style="margin:6px 0 0;padding-left:18px">'
+                  '<li>Barra más corta, lead más barato. Verde: igual o por debajo del promedio de la campaña. Amarillo: hasta 30% más caro. Rojo: más de 30% más caro.</li>'
+                  '<li>"Leads reales" son los que llegaron al CRM desde ese anuncio. Pueden no coincidir con los que informa Meta.</li>'
+                  '<li>La mayoría de las marcas tiene menos de 10 leads: un lead más o menos cambia mucho el costo.</li>'
+                  '<li>"Copia" es otra versión del mismo anuncio.</li></ul>Fuente: Excel de Lu, pestaña "Oportunidades por anuncio".</div></section>')
+    except Exception:  # nunca romper la solapa por este bloque
+        return pend
+
+
+TS_V = {}  # vistas 'cerrado' y 'curso' del bloque Sitio vs. formulario, para reusar sus números en Pauta
+
+
 def render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, updated_at):
     try:
         return _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, updated_at)
@@ -1941,13 +2060,15 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                     'wcpl': winv / wl if wl else None,
                     'fcpv': (fi['inv'] / fi['ventas']) if fi.get('ventas') and k > 0 else None,
                     'wcpv': (winv / wv) if wv and k > 0 else None})
+    TS_V.clear()
+    TS_V.update(V)
     datos = {'V': V, 'gate': gate, 'ahead': ahead, 'etapas': ETAPAS, 'ahora': ETAPA_ACTUAL,
              'share': [share(cur), share(prev)], 'evo': evo,
              'curLabel': cur['label'], 'prevLabel': prev['label'], 'post': leer_post_lead()}
     js = json.dumps(datos, ensure_ascii=False).replace('</', '<\\/')
     sitio_extra = _ts_sitio_extra(mes_cur, mes_prev)
     pauta = TS_CSS + TS_INDICE_HTML + '<script>window.TS=' + js + ';</script>'
-    traspaso = TS_PAUTA_HTML.replace('<!--UPDATED-->', esc(updated_at))
+    traspaso = TS_PAUTA_HTML.replace('<!--UPDATED-->', esc(updated_at)).replace('<!--OPO_ANUNCIOS-->', render_opo_anuncios(now))
     # 14/12: la tarea diaria lee hasta 20.000 filas por pestaña (Tomás sacó su tope de 3.000). Si una llega
     # a ese máximo, faltan filas (las más chicas) y los totales quedan por debajo: se avisa en la página.
     cortadas = [n for n, f in (('GA4 Eventos', 'ga4_eventos.json'), ('GA4 Llegadas', 'ga4_llegadas.json'),
@@ -2446,6 +2567,12 @@ table.ts-side td.best{font-weight:700}
 .ts-flow text.v{font-weight:600}.ts-flow text.h{fill:var(--color-fg-muted);font-size:12.5px}
 .ts-flow .fr{fill:var(--ts-web);opacity:.26}.ts-flow .fh{fill:var(--ts-web);opacity:.16}.ts-flow .fl{fill:var(--s-bad);opacity:.18}.ts-flow .nr{fill:var(--ts-web)}.ts-flow .nl{fill:var(--s-bad)}
 .ts-flow-m{display:none}
+.oa{border-top:1px solid var(--color-border-line)}.oa:first-of-type{border-top:0}
+.oa summary{display:grid;grid-template-columns:1em 7em minmax(0,1fr) 5.5em 11em;gap:12px;align-items:center;padding:10px 0;cursor:pointer;font-size:.9em;list-style:none}
+.oa summary::-webkit-details-marker{display:none}.oa summary::before{content:"▸";color:var(--color-fg-muted)}.oa[open] summary::before{content:"▾"}
+.oa .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.oa-m{font-weight:600}.oa-s{color:var(--color-fg-muted);font-size:.92em}
+.oa-sin{font-size:.88em;color:var(--s-bad)}.oa .dash-table-wrap{margin:0 0 12px}
+@media(max-width:700px){.oa summary{grid-template-columns:1em minmax(0,1fr) 5.5em;row-gap:4px}.oa summary>.ts-track,.oa-sin,.oa-s{grid-column:2/-1}.oa .oa-s{text-align:left}.oa summary .oa-m{order:0}.oa summary>.num:not(.oa-s){order:1}.oa summary>.ts-track,.oa-sin{order:2}.oa-s{order:3}}
 @media(max-width:700px){.ts-flow{display:none}.ts-flow-m{display:grid}}
 .ts-pend{border:1px dashed var(--color-fg-muted);border-radius:10px;padding:14px 16px;font-size:.9em;color:var(--color-fg-muted)}
 .ts-pend b{color:var(--color-fg)}.ts-pend span{display:block;margin-top:4px;font-size:.9em}
@@ -2512,6 +2639,7 @@ TS_PAUTA_HTML = r"""<div id="vista-traspaso">
     <p class="note">Muchas visitas y pocos leads = problema de calidad del tráfico, no de precio.</p>
     <p class="ts-do" id="ts-do-camp"></p>
   </section>
+  <!--OPO_ANUNCIOS-->
   <section class="ts-sec" id="post-lead">
     <h2>Qué pasa con el lead</h2>
     <p class="section-note" id="ts-post-tag"></p>
@@ -2800,9 +2928,14 @@ def main():
                 pres_xl['meta'] = v
             elif k.startswith('total'):
                 pres_xl['total'] = v
+            elif k.startswith('cpl') or k.startswith('costo por lead'):
+                pres_xl['cpl_objetivo'] = v
         if pres_xl.get('total') or (pres_xl.get('google') and pres_xl.get('meta')):
             pres_xl.setdefault('total', (pres_xl.get('google') or 0) + (pres_xl.get('meta') or 0))
             presupuesto = dict(presupuesto or {})
+            previo = presupuesto.get(now.strftime('%Y-%m'))
+            if isinstance(previo, dict) and previo.get('cpl_objetivo'):
+                pres_xl.setdefault('cpl_objetivo', previo['cpl_objetivo'])
             presupuesto[now.strftime('%Y-%m')] = pres_xl
     except Exception:
         pass
@@ -2821,7 +2954,7 @@ def main():
     escala_meta = render_escala_meta(load_optional('meta_adsets.json', []),
                                      leads_sheet_por_marca(excel_values, load_optional('marcas_values.json', [])))
     historico_html = render_historico(blocks, now)
-    signals_html = render_signals(signals, history_week_ago(history, hoy_real.date()))
+    semana_atras = history_week_ago(history, hoy_real.date())
     dias_mes_real = (datetime.date(hoy_real.year + (hoy_real.month == 12), hoy_real.month % 12 + 1, 1) - datetime.timedelta(days=1)).day
     entrega_alertas, entrega_lineas = calc_entrega(
         load_optional('meta_daily.json', []), history, google_raw, presupuesto, hoy_real, dias_mes_real)
@@ -3035,6 +3168,18 @@ def main():
 
     updated_at = hoy_real.strftime('%d/%m/%Y %H:%M')
     traspaso_html, sitio_html = render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, updated_at)
+    # Visitas pagas al sitio que dejan un lead: mismos números que "Los dos embudos"
+    vw = {k: ((TS_V.get(k) or {}).get('web') or {}) for k in ('curso', 'cerrado')}
+    def _vl(w):
+        return w['leads'] / w['pauta'] * 100 if w.get('pauta') and w.get('leads') is not None else None
+    a, b = _vl(vw['curso']), _vl(vw['cerrado'])
+    if a is not None:
+        signals['visitas'] = {
+            'estado': 'nometa', 'label': 'Sin meta', 'texto': pct(a, 2),
+            'detalle': '{} leads de {} visitas de pauta al sitio este mes'.format(num(vw['curso']['leads']), num(vw['curso']['pauta']))
+                       + ('. En el mes anterior, {}'.format(pct(b, 2)) if b is not None else ''),
+            'contexto': 'Google, Oportunidades, Remarketing y Tráfico al sitio. No incluye los formularios de Meta. El embudo completo está en Formulario a Web.'}
+    signals_html = render_signals(signals, semana_atras)
 
     html = TEMPLATE.format(
         traspaso_html=traspaso_html, sitio_html=sitio_html,
@@ -3177,6 +3322,7 @@ TEMPLATE = r"""<!doctype html>
   .sig-card.nodata, .sig-card.nometa {{ border-left-color: var(--color-border-line); border-left-style: dashed; }}
   .sig-head {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }}
   .sig-title {{ font-size: 0.85em; font-weight: 600; }}
+  .sig-head .badge {{ white-space: nowrap; }}
   .sig-value {{ font-family: var(--font-serif); font-size: 2.2em; line-height: 1.1; font-variant-numeric: tabular-nums; }}
   .sig-unit {{ font-family: var(--font-sans); font-size: 0.4em; color: var(--color-fg-muted); }}
   .sig-detail {{ font-size: 0.85em; }}
