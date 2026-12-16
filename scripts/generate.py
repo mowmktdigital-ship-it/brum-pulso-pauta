@@ -1999,10 +1999,63 @@ def _ts_autos_html(mes_cur, mes_prev, minimo=100, visibles=15):
     out += tabla(fs[:visibles])
     if len(fs) > visibles:
         out += '<details><summary>Ver los otros {} autos</summary>{}</details>'.format(len(fs) - visibles, tabla(fs[visibles:]))
-    out += ('<p class="note">Cada fila es una versión. Solo fichas que vieron al menos {} personas: con menos, una consulta mueve mucho el porcentaje. '
-            'Consultaron = personas que tocaron WhatsApp en la ficha (aproximado; no es un lead confirmado). Un porcentaje bajo es una señal para revisar '
-            'precio, fotos y datos de esa ficha. Fuente: GA4.</p>').format(minimo)
+    out += ('<div class="note"><b>Cómo leer esta tabla</b><ul style="margin:6px 0 0;padding-left:18px">'
+            '<li>Cada fila es una versión. Solo aparecen los autos que vieron al menos {} personas: con menos, una sola consulta mueve mucho el porcentaje.</li>'
+            '<li>"Consultaron" son las personas que tocaron el botón de WhatsApp en la ficha. No es un lead confirmado.</li>'
+            '<li>Varios autos tienen menos de 10 consultas: las diferencias chicas entre ellos no dicen mucho.</li>'
+            '<li>Un porcentaje bajo es una señal para revisar precio, fotos y datos de esa ficha.</li></ul>'
+            'Fuente: GA4. Personas, aproximado.</div>').format(minimo)
     return out, '{} {}'.format(MESES[int(mes[4:6]) - 1].capitalize(), mes[:4])
+
+
+def _ts_reco_html(mes_cur, mes_prev, minimo=30):
+    """16/12 (pedido de Agos): recorrido del recomendador en personas. Turno, decidido y motivo no se muestran:
+    llegan casi vacíos desde el 14/12 y no alcanzan para saber en qué respuesta se corta la charla."""
+    pags = _ts_tabla(load_optional('ga4_paginas.json', []))
+    recs = _ts_tabla(load_optional('ga4_recomendador.json', []))
+    def pasos(mes):
+        entro = sum(parse_num(_ts_col(r, 'usuarios')) or 0 for r in pags
+                    if _ts_mes(r) == mes and str(_ts_col(r, 'pagina')).strip() == '/recomendador')
+        def personas(evento):
+            # Una persona aparece en una fila por cada turno: de las filas con turno se toma la mayor, no la suma
+            g = {}
+            for r in recs:
+                if _ts_mes(r) != mes or str(_ts_col(r, 'evento')).strip() != evento or str(_ts_col(r, 'pagina')).strip() != '/recomendador':
+                    continue
+                k = (str(_ts_col(r, 'turno')).strip().lower() in NO_SET, str(_ts_col(r, 'decidido')).strip(), str(_ts_col(r, 'motivo')).strip())
+                g[k] = max(g.get(k, 0), parse_num(_ts_col(r, 'usuarios')) or 0)
+            return sum(g.values())
+        return [entro, personas('brum_chat_inicio'), personas('brum_chat_turno'), personas('brum_chat_whatsapp')]
+    def nombre(mes):
+        return MESES[int(mes[4:6]) - 1].capitalize()
+    cur, ant, mes, mes_a = pasos(mes_cur), pasos(mes_prev), mes_cur, mes_prev
+    if cur[0] < minimo:
+        cur, ant, mes = ant, None, mes_prev
+    if cur[0] < minimo or not cur[1]:
+        return ''
+    if ant and (ant[0] < minimo or not ant[1]):
+        ant = None
+    nombres = ['Entraron al recomendador', 'Empezaron la charla', 'Siguieron la charla (al menos una respuesta)', 'Pasaron a WhatsApp']
+    tr = ''
+    for k, n in enumerate(nombres):
+        p = cur[k] / cur[0] * 100
+        tr += ('<tr><td class="wrap">{}</td><td class="num">{}</td><td style="min-width:150px"><span style="display:flex;align-items:center;gap:8px">'
+               '<b style="min-width:2.6em;text-align:right">{}</b><i style="display:block;flex:1;height:8px">'
+               '<i style="display:block;height:8px;border-radius:4px;background:var(--ts-web);width:{:.0f}%"></i></i></span></td>{}</tr>').format(
+                   n, num(cur[k]), num(p), min(p, 100), '<td class="num">{}</td>'.format(num(ant[k] / ant[0] * 100)) if ant else '')
+    tabla = ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Paso</th><th class="num">Personas</th><th>De cada 100 que entraron</th>'
+             '{}</tr></thead><tbody>{}</tbody></table></div>').format('<th class="num">{}</th>'.format(nombre(mes_a)) if ant else '', tr)
+    cortos = ['entraron', 'empezaron la charla', 'siguieron la charla', 'pasaron a WhatsApp']
+    tasas = [(cur[k] / cur[k - 1], k) for k in (1, 2, 3) if cur[k - 1]]
+    k = min(tasas)[1]
+    res = '<p class="ts-do"><b>Dónde se pierde más gente en {}:</b> de {} personas que {}, {} {}.'.format(
+        nombre(mes).lower(), num(cur[k - 1]), cortos[k - 1], num(cur[k]), cortos[k])
+    if ant and cur[2] and ant[2] and ant[3] and cur[3] / cur[2] < ant[3] / ant[2] / 2:
+        res += (' En {} pasaban a WhatsApp {} de cada 100 que seguían la charla y ahora {}: antes de sacar conclusiones, confirmar con Smart '
+                'si es una caída real o un cambio en la medición.').format(nombre(mes_a).lower(), num(ant[3] / ant[2] * 100), num(cur[3] / cur[2] * 100))
+    res += '</p>'
+    return res + tabla + ('<p class="note">Cuenta personas (aproximado) en la página /recomendador. Todavía no se puede ver en qué respuesta abandonan ni por qué: '
+                          'esos datos se registran desde el 14/12 y llegan casi vacíos. Fuente: GA4.</p>')
 
 
 def _ts_sitio_extra(mes_cur, mes_prev):
@@ -2017,7 +2070,6 @@ def _ts_sitio_extra(mes_cur, mes_prev):
         cur = [r for r in t if _ts_mes(r) == mes_cur]
         return cur or [r for r in t if _ts_mes(r) == mes_prev]
     busq = del_mes('ga4_busquedas.json')
-    reco = del_mes('ga4_recomendador.json')
     lleg = del_mes('ga4_llegadas.json')
     acc = del_mes('ga4_llegadas_acciones.json')
     out = ''
@@ -2029,9 +2081,9 @@ def _ts_sitio_extra(mes_cur, mes_prev):
                   'De cada 100 personas que vieron la ficha de un auto, cuántas tocaron el botón de WhatsApp para consultar. '
                   'Ordenado de mayor a menor porcentaje' + (' · ' + autos_mes if autos_mes else '') + '.',
                   autos_html, 'GA4 Páginas')
-    out += bloque('Dónde se corta el recomendador', 'En qué respuesta abandona la gente la charla, cuántos dicen estar decididos y por qué piden hablar con una persona.',
-                  _ts_tabla_html(reco, [('Evento', ('evento',)), ('Turno', ('turno',)), ('Decidido', ('decidido',)), ('Motivo', ('motivo',)), ('Cantidad', ('cantidad',)), ('Personas', ('usuarios',))],
-                                 top=25, orden='cantidad', claves=['turno', 'decidido', 'motivo']), 'GA4 Recomendador')
+    out += bloque('Recomendador IA: en qué paso se va la gente',
+                  'De cada 100 personas que entran al recomendador, cuántas llegan a cada paso de la charla.',
+                  _ts_reco_html(mes_cur, mes_prev), 'GA4 Recomendador')
     lleg_html = _ts_tabla_html(lleg, [('Página de llegada', ('pagina',)), ('Sesiones', ('sesiones',)), ('Con interacción', ('sesiones con',)), ('Eventos clave', ('eventos',))], orden='sesiones')
     out += bloque('Por dónde entra la gente', 'Las páginas por las que llega la gente y cuántas visitas se quedan. Una página con muchas llegadas y poca interacción pierde gente apenas entra.',
                   lleg_html, 'GA4 Llegadas')
