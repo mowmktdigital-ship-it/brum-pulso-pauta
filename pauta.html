@@ -147,7 +147,7 @@
       Esta página se regenera automáticamente una vez por día con datos de Meta Ads, Google Ads y el Excel de Lu.
       El diagnóstico narrativo, las recomendaciones y el seguimiento de pedidos siguen exclusivamente en el PDF semanal.
     </p>
-    <p class="note">Datos actualizados: <b>16/12/2026 11:05</b></p>
+    <p class="note">Datos actualizados: <b>16/12/2026 11:09</b></p>
     
     <div class="mes-sel-wrap" id="mes-sel-wrap" hidden>
       <label for="mes-sel">Ver mes:</label>
@@ -280,10 +280,10 @@ table.ts-side td.best{font-weight:700}
 .ts-pend{border:1px dashed var(--color-fg-muted);border-radius:10px;padding:14px 16px;font-size:.9em;color:var(--color-fg-muted)}
 .ts-pend b{color:var(--color-fg)}.ts-pend span{display:block;margin-top:4px;font-size:.9em}
 .ts-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ts-chips span{border:1px dashed var(--color-fg-muted);border-radius:999px;padding:4px 12px;font-size:.82em;color:var(--color-fg-muted)}
-#vista-sitio{display:none}
-body.modo-sitio .wrap > *{display:none}
-body.modo-sitio .wrap > #vista-sitio{display:block}
-.ts-detalle{margin:48px 0 12px;padding-top:18px;border-top:2px solid var(--color-fg)}
+#vista-sitio,#vista-traspaso{display:none}
+body.modo-sitio > .wrap > *,body.modo-traspaso > .wrap > *{display:none}
+body.modo-sitio > .wrap > #vista-sitio,body.modo-traspaso > .wrap > #vista-traspaso{display:block}
+.ts-ir{font-size:.85em;line-height:1.9;color:var(--color-fg-muted);margin:0 0 18px}.ts-ir a{color:var(--color-fg);white-space:nowrap}
 .ts-head{font-size:1.6em;line-height:1.2;margin:0 0 6px;max-width:30em}
 .ts-do{font-size:.9em;margin:10px 0 0;padding:8px 12px;border-left:3px solid var(--ts-web);background:var(--color-panel);border-radius:0 6px 6px 0}
 .ts-do:empty{display:none}
@@ -291,85 +291,7 @@ body.modo-sitio .wrap > #vista-sitio{display:block}
 .ts-links{columns:2;column-gap:28px;font-size:.92em;padding-left:18px;margin:0 0 20px}.ts-links li{margin-bottom:4px;break-inside:avoid}
 @media(max-width:600px){.ts-links{columns:1}}
 .ts-post{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 14px;font-size:.92em}.ts-post b{font-weight:600}
-</style><div class="ts-wrap" id="traspaso">
-  <p class="eyebrow" style="margin-bottom:4px">Sitio web vs. formulario</p>
-  <h2 class="ts-head" id="ts-head"></h2>
-  <p class="section-note" id="ts-lead"></p>
-  <div class="ts-top">
-    <div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-p-cerrado" aria-pressed="true"></button><button type="button" id="ts-p-curso" aria-pressed="false"></button></div>
-    <div class="ts-legend"><span><i class="ts-sw" style="background:var(--ts-web)"></i>Sitio web, sin Filtrado de Leads (no pasa por el sitio): Google, Oportunidades, Remarketing y Tráfico al sitio</span><span><i class="ts-sw" style="background:var(--ts-form)"></i>Formulario de Meta</span></div>
-  </div>
-  <div class="ts-sec ts-g3" id="ts-vs"></div>
-  <p class="ts-do" id="ts-do-vs"></p>
-  <section class="ts-sec">
-    <h2>¿Podemos avanzar con el traspaso?</h2>
-    <p class="section-note" id="ts-share"></p>
-    <div class="ts-stepper" id="ts-stepper"></div>
-    <div class="ts-panel ts-gb">
-      <div class="ts-gb-head"><b id="ts-gb-title"></b><span class="ts-count" id="ts-gb-count"></span></div>
-      <div class="ts-prog" id="ts-prog"></div>
-      <div class="ts-conds" id="ts-conds"></div>
-      <h3 style="font-size:1em;margin:20px 0 8px">Lo que ya seguimos para las etapas siguientes</h3>
-      <div class="ts-conds" id="ts-ahead"></div>
-      <div class="ts-key"><span><i class="ts-dot ts-ok"></i>Cumple</span><span><i class="ts-dot ts-warn"></i>Cerca del límite</span><span><i class="ts-dot ts-bad"></i>No cumple</span><span><i class="ts-dot ts-info"></i>Informativo</span><span><i class="ts-dot ts-nd"></i>Sin dato todavía</span></div>
-      <div class="ts-verdict" id="ts-verdict"></div>
-    </div>
-    <p class="ts-do"><b>Qué hacemos:</b> destrabar la medición con Smart (origen de cada lead y su venta en GA4). Sin eso no se puede pasar de etapa.</p>
-  </section>
-  <section class="ts-sec">
-    <h2>Los dos embudos</h2>
-    <p class="section-note" id="ts-fun-tag"></p>
-    <div class="ts-g2" id="ts-funnels"></div>
-    <p class="ts-do" id="ts-fun-warn"></p>
-    <p class="note">Leads y ventas: Excel de Lu. Visitas: GA4 para Google y Meta para sus campañas.</p>
-  </section>
-  <section class="ts-sec">
-    <h2>Lado a lado</h2>
-    <div class="ts-panel dash-table-wrap"><table class="ts-side" id="ts-side"></table></div>
-    <p class="note">Inversión, leads y ventas: Excel de Lu (Remarketing y Tráfico al sitio, de Meta).</p>
-  </section>
-  <section class="ts-sec">
-    <h2>Pauta por campaña</h2>
-    <div class="ts-panel dash-table-wrap"><table class="ts-side" id="ts-camp"></table></div>
-    <p class="note">Muchas visitas y pocos leads = problema de calidad del tráfico, no de precio.</p>
-    <p class="ts-do" id="ts-do-camp"></p>
-  </section>
-  <section class="ts-sec" id="post-lead">
-    <h2>Qué pasa con el lead</h2>
-    <p class="section-note" id="ts-post-tag"></p>
-    <div class="ts-panel"><div id="ts-post"></div></div>
-    <p class="note">Datos del panel de Smart y del Excel de Lu. El detalle está en la pestaña <a href="comercial.html">Comercial</a>.</p>
-    <p class="ts-do"><b>Qué hacemos:</b> el problema no es solo cuánto entra, también cuánto se pierde después. Que los asesores respondan a quien compra en menos de 30 días y armar un seguimiento para los que compran en 1 mes o más.</p>
-  </section>
-  <section class="ts-sec">
-    <h2>Cómo viene el traspaso, mes a mes</h2>
-    <div class="ts-g2"><div class="ts-panel"><b>Costo por lead</b><div class="ts-fig" id="ts-c1"></div></div><div class="ts-panel"><b>Costo por venta</b><div class="ts-fig" id="ts-c2"></div></div></div>
-    <p class="note">El mes en curso (*) no tiene costo por venta: las ventas se cargan con demora.</p>
-    <p class="ts-do"><b>Qué hacemos:</b> revisarlo con cada cierre de mes antes de mover más inversión al sitio.</p>
-  </section>
-  <details class="ts-metodo">
-    <summary>Cómo se calcula</summary>
-    <ul>
-      <li>Sitio web = Google Ads + Meta Oportunidades + Remarketing + Tráfico al sitio. Quedan afuera Filtrado de Leads y Orgánicas (no pasan por el sitio) y las Campañas 1, 2 y 3 (terminal BYD). Formulario = Meta Formulario Por Marca.</li>
-      <li>Inversión, leads y ventas: Excel de Lu (INV x CONCE para el mes en curso, Resumen para el mes cerrado). Es la fuente oficial de leads y ventas. Remarketing y Tráfico al sitio no están en el Excel: su inversión y sus visitas salen de Meta.</li>
-      <li>Desde el 15/12 el Excel de Lu separa Oportunidades (solo la campaña "Oportunidades en el sitio web"), Remarketing y Tráfico al sitio, con su inversión, leads y ventas. En los meses en que el Excel todavía no los separaba, Oportunidades y Remarketing van en una sola fila y la inversión de Remarketing y Tráfico al sitio sale de Meta.</li>
-      <li>Visitas de pauta: sesiones de GA4 para Google (planilla de Tomás) y visitas a la página registradas por Meta para sus campañas, porque GA4 no separa Meta por campaña. Embudo y tabla usan el mismo total.</li>
-      <li>GA4 registra solo una parte de los leads de pauta del Excel (el resto llega sin origen). Por eso las conversiones se calculan con los leads del Excel.</li>
-      <li>La venta se lee sobre el último mes cerrado: las del mes en curso se cargan con demora. Con 2 o 3 ventas por mes en el sitio, cada venta mueve mucho los números.</li>
-      <li>Etapas 2 y 3: el sitio tiene que traer una proporción de leads de calidad (los que continúan la conversación) igual o mayor que el formulario, con un CPL de hasta 1,3 veces. Se mide cuando Smart mande la calificación de cada lead.</li>
-      <li>Meta final (etapa 4, definida por BRUM): de cada 100 leads del sitio, 4 a 5 terminan en venta. Se confirma con leads que tuvieron al menos 60 días para cerrarse y con unos 150 leads acumulados. Hasta entonces se muestra como referencia: solo cuenta las ventas informadas (puede haber leads que nunca respondieron o concesionarios que no avisaron) y las del último mes todavía pueden cerrarse.</li>
-      <li>El ancho de cada barra del embudo es proporcional a la raíz del volumen, para que los pasos chicos se vean.</li>
-    </ul>
-  </details>
-  <h2 class="ts-detalle">Detalle para operar la pauta</h2>
-  <ul class="ts-links">
-    <li><a href="#senales">Cómo viene la cuenta</a></li><li><a href="#objetivo">Avance hacia el objetivo del mes</a></li>
-    <li><a href="#alertas">Campañas con gasto y cero resultados</a></li><li><a href="#meta">Meta Ads por campaña</a></li>
-    <li><a href="#google">Google Ads por campaña</a></li><li><a href="#canales">Leads por canal</a></li>
-    <li><a href="#trafico-web">Tráfico pago a la web</a></li><li><a href="#dealers">CPL por concesionario</a></li>
-    <li><a href="#evolucion">Evolución mes a mes</a></li>
-  </ul>
-</div><script>window.TS={"V": {"cerrado": {"label": "Noviembre · mes cerrado", "web": {"inv": 2460313.0, "leads": 125.0, "ventas": 2.0, "ses": 34903.0, "pauta": 12872.0, "ga4leads": 75.0}, "form": {"inv": 8298032.0, "leads": 953.0, "ventas": 15.0, "clics": 7324.0}, "camp": [["Google Ads", 1948174.0, 6458.0, 101.0, 1.0, ""], ["Meta Oportunidades", 101130.0, 1210.0, 19.0, 1.0, ""], ["Meta Remarketing", 150184.0, 700.0, 5.0, 0, ""], ["Tráfico al sitio", 260825.0, 4504.0, 0, 0, "Objetivo visitas: casi no deja leads"]], "canales": [["Google pago", 6458.0, 44.0, "w", 5621.0], ["Meta pago · Facebook, Instagram y WhatsApp", 7600.0, 30.0, "w", 3097.0], ["Meta pago · Audience Network", 523.0, 1.0, "w", 172.0], ["Buscadores orgánicos", 11439.0, 33.0, "", 7795.0], ["Directo", 4540.0, 33.0, "", 2481.0], ["Redes orgánicas", 3127.0, 39.0, "", 2484.0], ["Asistentes de IA (ChatGPT, Gemini)", 525.0, 5.0, "", 348.0], ["Sin asignar", 495.0, 131.0, "u", 351.0], ["Otros", 196.0, 2.0, "", 104.0]], "who": {"users": 27503.0, "ses": 34903.0, "eng": 22453.0, "parts": [["Home", 10862.0], ["Buscador del catálogo", 8042.0], ["Calculadora de patentamiento", 1538.0], ["Recomendador IA", 1075.0], ["Patente anual", 666.0], ["Ficha más vista: toyota yaris cross 1 5 xli cvt", 530.0]]}, "rec": {"cat": 8042.0, "recu": 1075.0, "reck": 135.0, "fichadir": 9977.0, "verauto": 37139.0, "chatini": 1630.0, "wacat": 387.0, "warec": 135.0, "leadcat": null, "leadrec": null}, "sin_origen": [131.0, 318.0], "cerrado": true, "ruta": {"todos": {"ses": 34903.0, "eng": 22453.0, "ent": [["Home", 8324.0], ["Ficha de un auto", 6059.0], ["Buscador", 4173.0], ["Página de marca", 2408.0], ["Otras puertas", 1477.0]], "hizo": [["Home", 13142.0, 4750.0, 213.0, 105.0], ["Ficha de un auto", 9977.0, 9568.0, 132.0, 34.0], ["Buscador", 4903.0, 1820.0, 64.0, 33.0], ["Página de marca", 3017.0, 1397.0, 34.0, 21.0], ["Otras puertas", 3710.0, 105.0, 5.0, 4.0]], "nav": [["Buscador", 8596.0], ["Una ficha de auto", 734.0], ["Recomendador IA", 665.0], ["Página de marca", 3394.0], ["Herramientas", 346.0], ["Otras páginas", 365.0]], "wa": 522.0, "lead": 318.0, "ver": 37139.0}, "pauta": {"ses": 14581.0, "eng": 8890.0, "ent": [["Home", 3141.0], ["Ficha de un auto", 934.0], ["Buscador", 2590.0], ["Página de marca", 2224.0], ["Otras puertas", 33.0]], "hizo": [["Home", 7116.0, 1394.0, 49.0, 25.0], ["Ficha de un auto", 1871.0, 1837.0, 63.0, 15.0], ["Buscador", 2658.0, 964.0, 30.0, 15.0], ["Página de marca", 2695.0, 1299.0, 34.0, 20.0], ["Otras puertas", 374.0, 16.0, 2.0, 0]], "nav": [["Buscador", 2685.0], ["Una ficha de auto", 259.0], ["Recomendador IA", 207.0], ["Página de marca", 952.0], ["Herramientas", 107.0], ["Otras páginas", 107.0]], "wa": 202.0, "lead": 75.0, "ver": 12555.0}}}, "curso": {"label": "Diciembre · al 16/12", "web": {"inv": 1511013.0899999999, "leads": 118.0, "ventas": 0, "ses": 20484.0, "pauta": 7591.0, "ga4leads": 81.0}, "form": {"inv": 3515942.37, "leads": 415.0, "ventas": 8.0, "clics": 3216.0}, "camp": [["Google Ads", 839572.7, 3363.0, 71.0, 0, ""], ["Meta Oportunidades", 521963.0, 3923.0, 43.0, 0, ""], ["· de esto, Audience Network", 335265.03, 2895.0, null, null, "Gasto y visitas de Meta: 63% del gasto de Oportunidades"], ["Meta Remarketing", 149477.39, 305.0, 4.0, 0, ""]], "canales": [["Google pago", 3363.0, 41.0, "w", 2875.0], ["Meta pago · Facebook, Instagram y WhatsApp", 2368.0, 30.0, "w", 1214.0], ["Meta pago · Audience Network", 3290.0, 10.0, "w", 1292.0], ["Buscadores orgánicos", 6924.0, 25.0, "", 4582.0], ["Directo", 2468.0, 2.0, "", 1102.0], ["Redes orgánicas", 1490.0, 30.0, "", 1150.0], ["Asistentes de IA (ChatGPT, Gemini)", 186.0, 5.0, "", 131.0], ["Sin asignar", 328.0, 56.0, "u", 153.0], ["Otros", 67.0, 9.0, "", 49.0]], "who": {"users": 16664.0, "ses": 20484.0, "eng": 12548.0, "parts": [["Buscador del catálogo", 3821.0], ["Home", 3469.0], ["Ficha más vista: baic bj 30 4x2", 829.0], ["Calculadora de patentamiento", 739.0], ["Recomendador IA", 421.0], ["Patente anual", 346.0]]}, "rec": {"cat": 3821.0, "recu": 421.0, "reck": 11.0, "fichadir": 10372.0, "verauto": 26044.0, "chatini": 535.0, "wacat": 698.0, "warec": 11.0, "leadcat": 16.0, "leadrec": 0}, "sin_origen": [56.0, 208.0], "cerrado": false, "ruta": {"todos": {"ses": 20484.0, "eng": 12548.0, "ent": [["Home", 3491.0], ["Ficha de un auto", 5147.0], ["Buscador", 1771.0], ["Página de marca", 1236.0], ["Otras puertas", 899.0]], "hizo": [["Home", 4301.0, 2208.0, 166.0, 84.0], ["Ficha de un auto", 10372.0, 9862.0, 228.0, 50.0], ["Buscador", 2086.0, 863.0, 57.0, 34.0], ["Página de marca", 1611.0, 714.0, 37.0, 17.0], ["Otras puertas", 2145.0, 51.0, 9.0, 6.0]], "nav": [["Buscador", 3827.0], ["Una ficha de auto", 279.0], ["Recomendador IA", 217.0], ["Página de marca", 1671.0], ["Herramientas", 172.0], ["Otras páginas", 172.0]], "wa": 709.0, "lead": 208.0, "ver": 26044.0}, "pauta": {"ses": 9021.0, "eng": 5381.0, "ent": [["Home", 1089.0], ["Ficha de un auto", 2092.0], ["Buscador", 1057.0], ["Página de marca", 1098.0], ["Otras puertas", 37.0]], "hizo": [["Home", 1384.0, 644.0, 45.0, 20.0], ["Ficha de un auto", 4969.0, 4704.0, 178.0, 31.0], ["Buscador", 1081.0, 438.0, 31.0, 14.0], ["Página de marca", 1370.0, 640.0, 33.0, 14.0], ["Otras puertas", 233.0, 13.0, 5.0, 1.0]], "nav": [["Buscador", 1291.0], ["Una ficha de auto", 112.0], ["Recomendador IA", 72.0], ["Página de marca", 557.0], ["Herramientas", 58.0], ["Otras páginas", 57.0]], "wa": 444.0, "lead": 81.0, "ver": 12033.0}}}}, "gate": [{"s": "bad", "t": "Leads del sitio sin origen en GA4", "d": "56 de 208 leads llegan como \"(unassigned imported)\" o \"(not set)\". Depende de Smart", "v": "27%", "o": "objetivo: menos de 10%"}, {"s": "bad", "t": "El CRM devuelve a GA4 la calificación y la venta de cada lead", "d": "qualify_lead, close_convert_lead y purchase: 0 registros. Depende de Smart", "v": "No", "o": "objetivo: sí"}, {"s": "nd", "t": "Los leads de GA4 y los del Excel de Lu coinciden por canal", "d": "Se puede medir cuando los leads lleguen con su origen", "v": "—", "o": "objetivo: menos de 15% de diferencia"}], "ahead": [{"s": "bad", "t": "Costo por lead del sitio (etapa 1)", "d": "Diciembre · al 16/12: $12.805 contra $8.472 de formulario", "v": "1,51×", "o": "objetivo: hasta 1,3×"}, {"s": "nd", "t": "GA4 muestra los leads de Meta por campaña (etapa 1)", "d": "Hoy GA4 ve 81 de 118 leads de pauta del Excel. Depende de Smart", "v": "—", "o": "objetivo: sí"}, {"s": "nd", "t": "Leads de calidad del sitio contra formulario (etapas 2 y 3)", "d": "Proporción de leads que continúan la conversación. Se mide cuando Smart mande la calificación de cada lead", "v": "—", "o": "objetivo: igual o mayor que formulario"}, {"s": "info", "t": "Conversión de lead a venta del sitio (meta final, etapa 4)", "d": "Noviembre · mes cerrado: 2 ventas de 125 leads del sitio. Formulario: 1,6%. Solo cuenta las ventas informadas, y las de ese mes todavía pueden cerrarse", "v": "1,6%", "o": "meta: 4 a 5%"}, {"s": "info", "t": "Costo por venta del sitio (referencia)", "d": "Noviembre · mes cerrado: $1.230.156 contra $553.202. Ventas del sitio: 2", "v": "2,22×", "o": "referencia"}, {"s": "info", "t": "Leads del sitio contra formulario", "d": "Se espera que baje al pasar inversión al sitio: no frena el avance", "v": "28%", "o": "Diciembre · al 16/12"}], "etapas": [["0", "Medir", "Para pasar: cada lead del sitio con su origen y su venta visibles por canal"], ["1", "Limpiar", "Para pasar: CPL del sitio hasta 1,3 veces el de formulario y GA4 muestra los leads de Meta por campaña"], ["2", "Primer tramo · 15%", "Para pasar: el sitio trae igual o más leads de calidad (que continúan la conversación) que el formulario, y CPL del sitio hasta 1,3 veces"], ["3", "Segundo tramo · 30%", "Para pasar: la condición de la etapa 2, dos meses seguidos"], ["4", "Sitio principal · 50% o más", "Se confirma con la venta: de cada 100 leads del sitio, 4 a 5 compran (con 60 días para cerrar y al menos 150 leads)"]], "ahora": 0, "share": [30.05821519651976, 22.868879925304498], "evo": [{"mes": "Sep", "fcpl": 7595.3528441879635, "wcpl": 15325.140243902439, "fcpv": 368526.52, "wcpv": 359046.14285714284}, {"mes": "Oct", "fcpl": 7138.250390015601, "wcpl": 16431.70520231214, "fcpv": 254201.02777777778, "wcpv": 710671.25}, {"mes": "Nov", "fcpl": 8707.27387198321, "wcpl": 19682.504, "fcpv": 553202.1333333333, "wcpv": 1230156.5}, {"mes": "Dic*", "fcpl": 8472.149397590361, "wcpl": 12805.1956779661, "fcpv": null, "wcpv": null}], "curLabel": "Diciembre · al 16/12", "prevLabel": "Noviembre · mes cerrado", "post": {"periodo": "panel de Smart al 16/12", "items": [["Atención", "De 161 personas que dijeron comprar en menos de 30 días (09/12 al 15/12), solo 70 escribieron a un asesor (44%). 52 tocaron el botón de WhatsApp y no escribieron, y 39 no tuvieron contacto."], ["De dónde vienen", "245 consultas desde la ficha de un auto (93 escribieron por WhatsApp, 38%) y 127 charlas con la IA (solo 10 pasaron a WhatsApp, 8%)."], ["Hand off", "0 usos en la semana. La herramienta de Smart para pasar la charla a un asesor no la usa nadie."], ["Para nutrir", "760 leads (48% de los pre-leads del 18/11 al 15/12) compran en 1 mes o más y hoy no tienen seguimiento."], ["Ventas", "15 de 60 (25% del objetivo), cuando a esta altura del mes el ritmo pide 48%."]]}};</script>
+</style><p class="ts-ir" id="indice"><b>Ir a:</b> <a href="#senales">Cómo viene la cuenta</a> · <a href="#objetivo">Avance hacia el objetivo del mes</a> · <a href="#alertas">Campañas con gasto y cero resultados</a> · <a href="#meta">Meta Ads por campaña</a> · <a href="#google">Google Ads por campaña</a> · <a href="#canales">Leads por canal</a> · <a href="#trafico-web">Tráfico pago a la web</a> · <a href="#dealers">CPL por concesionario</a> · <a href="#evolucion">Evolución mes a mes</a></p><script>window.TS={"V": {"cerrado": {"label": "Noviembre · mes cerrado", "web": {"inv": 2460313.0, "leads": 125.0, "ventas": 2.0, "ses": 34903.0, "pauta": 12872.0, "ga4leads": 75.0}, "form": {"inv": 8298032.0, "leads": 953.0, "ventas": 15.0, "clics": 7324.0}, "camp": [["Google Ads", 1948174.0, 6458.0, 101.0, 1.0, ""], ["Meta Oportunidades", 101130.0, 1210.0, 19.0, 1.0, ""], ["Meta Remarketing", 150184.0, 700.0, 5.0, 0, ""], ["Tráfico al sitio", 260825.0, 4504.0, 0, 0, "Objetivo visitas: casi no deja leads"]], "canales": [["Google pago", 6458.0, 44.0, "w", 5621.0], ["Meta pago · Facebook, Instagram y WhatsApp", 7600.0, 30.0, "w", 3097.0], ["Meta pago · Audience Network", 523.0, 1.0, "w", 172.0], ["Buscadores orgánicos", 11439.0, 33.0, "", 7795.0], ["Directo", 4540.0, 33.0, "", 2481.0], ["Redes orgánicas", 3127.0, 39.0, "", 2484.0], ["Asistentes de IA (ChatGPT, Gemini)", 525.0, 5.0, "", 348.0], ["Sin asignar", 495.0, 131.0, "u", 351.0], ["Otros", 196.0, 2.0, "", 104.0]], "who": {"users": 27503.0, "ses": 34903.0, "eng": 22453.0, "parts": [["Home", 10862.0], ["Buscador del catálogo", 8042.0], ["Calculadora de patentamiento", 1538.0], ["Recomendador IA", 1075.0], ["Patente anual", 666.0], ["Ficha más vista: toyota yaris cross 1 5 xli cvt", 530.0]]}, "rec": {"cat": 8042.0, "recu": 1075.0, "reck": 135.0, "fichadir": 9977.0, "verauto": 37139.0, "chatini": 1630.0, "wacat": 387.0, "warec": 135.0, "leadcat": null, "leadrec": null}, "sin_origen": [131.0, 318.0], "cerrado": true, "ruta": {"todos": {"ses": 34903.0, "eng": 22453.0, "ent": [["Home", 8324.0], ["Ficha de un auto", 6059.0], ["Buscador", 4173.0], ["Página de marca", 2408.0], ["Otras puertas", 1477.0]], "hizo": [["Home", 13142.0, 4750.0, 213.0, 105.0], ["Ficha de un auto", 9977.0, 9568.0, 132.0, 34.0], ["Buscador", 4903.0, 1820.0, 64.0, 33.0], ["Página de marca", 3017.0, 1397.0, 34.0, 21.0], ["Otras puertas", 3710.0, 105.0, 5.0, 4.0]], "nav": [["Buscador", 8596.0], ["Una ficha de auto", 734.0], ["Recomendador IA", 665.0], ["Página de marca", 3394.0], ["Herramientas", 346.0], ["Otras páginas", 365.0]], "wa": 522.0, "lead": 318.0, "ver": 37139.0}, "pauta": {"ses": 14581.0, "eng": 8890.0, "ent": [["Home", 3141.0], ["Ficha de un auto", 934.0], ["Buscador", 2590.0], ["Página de marca", 2224.0], ["Otras puertas", 33.0]], "hizo": [["Home", 7116.0, 1394.0, 49.0, 25.0], ["Ficha de un auto", 1871.0, 1837.0, 63.0, 15.0], ["Buscador", 2658.0, 964.0, 30.0, 15.0], ["Página de marca", 2695.0, 1299.0, 34.0, 20.0], ["Otras puertas", 374.0, 16.0, 2.0, 0]], "nav": [["Buscador", 2685.0], ["Una ficha de auto", 259.0], ["Recomendador IA", 207.0], ["Página de marca", 952.0], ["Herramientas", 107.0], ["Otras páginas", 107.0]], "wa": 202.0, "lead": 75.0, "ver": 12555.0}}}, "curso": {"label": "Diciembre · al 16/12", "web": {"inv": 1511013.0899999999, "leads": 118.0, "ventas": 0, "ses": 20484.0, "pauta": 7591.0, "ga4leads": 81.0}, "form": {"inv": 3515942.37, "leads": 415.0, "ventas": 8.0, "clics": 3216.0}, "camp": [["Google Ads", 839572.7, 3363.0, 71.0, 0, ""], ["Meta Oportunidades", 521963.0, 3923.0, 43.0, 0, ""], ["· de esto, Audience Network", 335265.03, 2895.0, null, null, "Gasto y visitas de Meta: 63% del gasto de Oportunidades"], ["Meta Remarketing", 149477.39, 305.0, 4.0, 0, ""]], "canales": [["Google pago", 3363.0, 41.0, "w", 2875.0], ["Meta pago · Facebook, Instagram y WhatsApp", 2368.0, 30.0, "w", 1214.0], ["Meta pago · Audience Network", 3290.0, 10.0, "w", 1292.0], ["Buscadores orgánicos", 6924.0, 25.0, "", 4582.0], ["Directo", 2468.0, 2.0, "", 1102.0], ["Redes orgánicas", 1490.0, 30.0, "", 1150.0], ["Asistentes de IA (ChatGPT, Gemini)", 186.0, 5.0, "", 131.0], ["Sin asignar", 328.0, 56.0, "u", 153.0], ["Otros", 67.0, 9.0, "", 49.0]], "who": {"users": 16664.0, "ses": 20484.0, "eng": 12548.0, "parts": [["Buscador del catálogo", 3821.0], ["Home", 3469.0], ["Ficha más vista: baic bj 30 4x2", 829.0], ["Calculadora de patentamiento", 739.0], ["Recomendador IA", 421.0], ["Patente anual", 346.0]]}, "rec": {"cat": 3821.0, "recu": 421.0, "reck": 11.0, "fichadir": 10372.0, "verauto": 26044.0, "chatini": 535.0, "wacat": 698.0, "warec": 11.0, "leadcat": 16.0, "leadrec": 0}, "sin_origen": [56.0, 208.0], "cerrado": false, "ruta": {"todos": {"ses": 20484.0, "eng": 12548.0, "ent": [["Home", 3491.0], ["Ficha de un auto", 5147.0], ["Buscador", 1771.0], ["Página de marca", 1236.0], ["Otras puertas", 899.0]], "hizo": [["Home", 4301.0, 2208.0, 166.0, 84.0], ["Ficha de un auto", 10372.0, 9862.0, 228.0, 50.0], ["Buscador", 2086.0, 863.0, 57.0, 34.0], ["Página de marca", 1611.0, 714.0, 37.0, 17.0], ["Otras puertas", 2145.0, 51.0, 9.0, 6.0]], "nav": [["Buscador", 3827.0], ["Una ficha de auto", 279.0], ["Recomendador IA", 217.0], ["Página de marca", 1671.0], ["Herramientas", 172.0], ["Otras páginas", 172.0]], "wa": 709.0, "lead": 208.0, "ver": 26044.0}, "pauta": {"ses": 9021.0, "eng": 5381.0, "ent": [["Home", 1089.0], ["Ficha de un auto", 2092.0], ["Buscador", 1057.0], ["Página de marca", 1098.0], ["Otras puertas", 37.0]], "hizo": [["Home", 1384.0, 644.0, 45.0, 20.0], ["Ficha de un auto", 4969.0, 4704.0, 178.0, 31.0], ["Buscador", 1081.0, 438.0, 31.0, 14.0], ["Página de marca", 1370.0, 640.0, 33.0, 14.0], ["Otras puertas", 233.0, 13.0, 5.0, 1.0]], "nav": [["Buscador", 1291.0], ["Una ficha de auto", 112.0], ["Recomendador IA", 72.0], ["Página de marca", 557.0], ["Herramientas", 58.0], ["Otras páginas", 57.0]], "wa": 444.0, "lead": 81.0, "ver": 12033.0}}}}, "gate": [{"s": "bad", "t": "Leads del sitio sin origen en GA4", "d": "56 de 208 leads llegan como \"(unassigned imported)\" o \"(not set)\". Depende de Smart", "v": "27%", "o": "objetivo: menos de 10%"}, {"s": "bad", "t": "El CRM devuelve a GA4 la calificación y la venta de cada lead", "d": "qualify_lead, close_convert_lead y purchase: 0 registros. Depende de Smart", "v": "No", "o": "objetivo: sí"}, {"s": "nd", "t": "Los leads de GA4 y los del Excel de Lu coinciden por canal", "d": "Se puede medir cuando los leads lleguen con su origen", "v": "—", "o": "objetivo: menos de 15% de diferencia"}], "ahead": [{"s": "bad", "t": "Costo por lead del sitio (etapa 1)", "d": "Diciembre · al 16/12: $12.805 contra $8.472 de formulario", "v": "1,51×", "o": "objetivo: hasta 1,3×"}, {"s": "nd", "t": "GA4 muestra los leads de Meta por campaña (etapa 1)", "d": "Hoy GA4 ve 81 de 118 leads de pauta del Excel. Depende de Smart", "v": "—", "o": "objetivo: sí"}, {"s": "nd", "t": "Leads de calidad del sitio contra formulario (etapas 2 y 3)", "d": "Proporción de leads que continúan la conversación. Se mide cuando Smart mande la calificación de cada lead", "v": "—", "o": "objetivo: igual o mayor que formulario"}, {"s": "info", "t": "Conversión de lead a venta del sitio (meta final, etapa 4)", "d": "Noviembre · mes cerrado: 2 ventas de 125 leads del sitio. Formulario: 1,6%. Solo cuenta las ventas informadas, y las de ese mes todavía pueden cerrarse", "v": "1,6%", "o": "meta: 4 a 5%"}, {"s": "info", "t": "Costo por venta del sitio (referencia)", "d": "Noviembre · mes cerrado: $1.230.156 contra $553.202. Ventas del sitio: 2", "v": "2,22×", "o": "referencia"}, {"s": "info", "t": "Leads del sitio contra formulario", "d": "Se espera que baje al pasar inversión al sitio: no frena el avance", "v": "28%", "o": "Diciembre · al 16/12"}], "etapas": [["0", "Medir", "Para pasar: cada lead del sitio con su origen y su venta visibles por canal"], ["1", "Limpiar", "Para pasar: CPL del sitio hasta 1,3 veces el de formulario y GA4 muestra los leads de Meta por campaña"], ["2", "Primer tramo · 15%", "Para pasar: el sitio trae igual o más leads de calidad (que continúan la conversación) que el formulario, y CPL del sitio hasta 1,3 veces"], ["3", "Segundo tramo · 30%", "Para pasar: la condición de la etapa 2, dos meses seguidos"], ["4", "Sitio principal · 50% o más", "Se confirma con la venta: de cada 100 leads del sitio, 4 a 5 compran (con 60 días para cerrar y al menos 150 leads)"]], "ahora": 0, "share": [30.05821519651976, 22.868879925304498], "evo": [{"mes": "Sep", "fcpl": 7595.3528441879635, "wcpl": 15325.140243902439, "fcpv": 368526.52, "wcpv": 359046.14285714284}, {"mes": "Oct", "fcpl": 7138.250390015601, "wcpl": 16431.70520231214, "fcpv": 254201.02777777778, "wcpv": 710671.25}, {"mes": "Nov", "fcpl": 8707.27387198321, "wcpl": 19682.504, "fcpv": 553202.1333333333, "wcpv": 1230156.5}, {"mes": "Dic*", "fcpl": 8472.149397590361, "wcpl": 12805.1956779661, "fcpv": null, "wcpv": null}], "curLabel": "Diciembre · al 16/12", "prevLabel": "Noviembre · mes cerrado", "post": {"periodo": "panel de Smart al 16/12", "items": [["Atención", "De 161 personas que dijeron comprar en menos de 30 días (09/12 al 15/12), solo 70 escribieron a un asesor (44%). 52 tocaron el botón de WhatsApp y no escribieron, y 39 no tuvieron contacto."], ["De dónde vienen", "245 consultas desde la ficha de un auto (93 escribieron por WhatsApp, 38%) y 127 charlas con la IA (solo 10 pasaron a WhatsApp, 8%)."], ["Hand off", "0 usos en la semana. La herramienta de Smart para pasar la charla a un asesor no la usa nadie."], ["Para nutrir", "760 leads (48% de los pre-leads del 18/11 al 15/12) compran en 1 mes o más y hoy no tienen seguimiento."], ["Ventas", "15 de 60 (25% del objetivo), cuando a esta altura del mes el ritmo pide 48%."]]}};</script>
   <section id="entrega"><div class="entrega-alerta bad">⚠️ Google sin entrega: dos días seguidos prácticamente sin gasto (15/12 $1.071 · 16/12 $0). Revisar saldo, pagos, campañas pausadas o anuncios rechazados.</div><div class="entrega-lineas"><b>Consumo diario (últimos dos días):</b><br>Meta: 14/12 $315.156 · 15/12 $309.632 · presupuesto diario $290.854 (108% / 106%)<br>Google: 15/12 $1.071 · 16/12 $0 · presupuesto diario $60.759 (2% / 0%)</div></section>
 
   <section id="senales">
@@ -569,12 +491,86 @@ body.modo-sitio .wrap > #vista-sitio{display:block}
   </details>
 
   <footer>Pulso de Pauta BRUM · snapshot generado automáticamente por MOW Digital · no requiere inicio de sesión</footer>
-  <div id="vista-sitio">
+  <div id="vista-traspaso">
+  <header>
+    <p class="eyebrow">BRUM — Formulario a Web · Pulso (snapshot diario)</p>
+    <h1 id="ts-head">Sitio web vs. formulario</h1>
+    <p class="lead" id="ts-lead"></p>
+    <p class="note">Datos actualizados: <b>16/12/2026 11:09</b>. Fuentes: Excel de Lu, Meta, Google Ads y GA4.</p>
+  </header>
+  <!--AVISO-->
+  <div class="ts-top">
+    <div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-p-cerrado" aria-pressed="true"></button><button type="button" id="ts-p-curso" aria-pressed="false"></button></div>
+    <div class="ts-legend"><span><i class="ts-sw" style="background:var(--ts-web)"></i>Sitio web, sin Filtrado de Leads (no pasa por el sitio): Google, Oportunidades, Remarketing y Tráfico al sitio</span><span><i class="ts-sw" style="background:var(--ts-form)"></i>Formulario de Meta</span></div>
+  </div>
+  <div class="ts-sec ts-g3" id="ts-vs"></div>
+  <p class="ts-do" id="ts-do-vs"></p>
+  <section class="ts-sec">
+    <h2>¿Podemos avanzar con el traspaso?</h2>
+    <p class="section-note" id="ts-share"></p>
+    <div class="ts-stepper" id="ts-stepper"></div>
+    <div class="ts-panel ts-gb">
+      <div class="ts-gb-head"><b id="ts-gb-title"></b><span class="ts-count" id="ts-gb-count"></span></div>
+      <div class="ts-prog" id="ts-prog"></div>
+      <div class="ts-conds" id="ts-conds"></div>
+      <h3 style="font-size:1em;margin:20px 0 8px">Lo que ya seguimos para las etapas siguientes</h3>
+      <div class="ts-conds" id="ts-ahead"></div>
+      <div class="ts-key"><span><i class="ts-dot ts-ok"></i>Cumple</span><span><i class="ts-dot ts-warn"></i>Cerca del límite</span><span><i class="ts-dot ts-bad"></i>No cumple</span><span><i class="ts-dot ts-info"></i>Informativo</span><span><i class="ts-dot ts-nd"></i>Sin dato todavía</span></div>
+      <div class="ts-verdict" id="ts-verdict"></div>
+    </div>
+    <p class="ts-do"><b>Qué hacemos:</b> destrabar la medición con Smart (origen de cada lead y su venta en GA4). Sin eso no se puede pasar de etapa.</p>
+  </section>
+  <section class="ts-sec">
+    <h2>Los dos embudos</h2>
+    <p class="section-note" id="ts-fun-tag"></p>
+    <div class="ts-g2" id="ts-funnels"></div>
+    <p class="ts-do" id="ts-fun-warn"></p>
+    <p class="note">Leads y ventas: Excel de Lu. Visitas: GA4 para Google y Meta para sus campañas.</p>
+  </section>
+  <section class="ts-sec">
+    <h2>Lado a lado</h2>
+    <div class="ts-panel dash-table-wrap"><table class="ts-side" id="ts-side"></table></div>
+    <p class="note">Inversión, leads y ventas: Excel de Lu (Remarketing y Tráfico al sitio, de Meta).</p>
+  </section>
+  <section class="ts-sec">
+    <h2>Pauta por campaña</h2>
+    <div class="ts-panel dash-table-wrap"><table class="ts-side" id="ts-camp"></table></div>
+    <p class="note">Muchas visitas y pocos leads = problema de calidad del tráfico, no de precio.</p>
+    <p class="ts-do" id="ts-do-camp"></p>
+  </section>
+  <section class="ts-sec" id="post-lead">
+    <h2>Qué pasa con el lead</h2>
+    <p class="section-note" id="ts-post-tag"></p>
+    <div class="ts-panel"><div id="ts-post"></div></div>
+    <p class="note">Datos del panel de Smart y del Excel de Lu. El detalle está en la pestaña <a href="comercial.html">Comercial</a>.</p>
+    <p class="ts-do"><b>Qué hacemos:</b> el problema no es solo cuánto entra, también cuánto se pierde después. Que los asesores respondan a quien compra en menos de 30 días y armar un seguimiento para los que compran en 1 mes o más.</p>
+  </section>
+  <section class="ts-sec">
+    <h2>Cómo viene el traspaso, mes a mes</h2>
+    <div class="ts-g2"><div class="ts-panel"><b>Costo por lead</b><div class="ts-fig" id="ts-c1"></div></div><div class="ts-panel"><b>Costo por venta</b><div class="ts-fig" id="ts-c2"></div></div></div>
+    <p class="note">El mes en curso (*) no tiene costo por venta: las ventas se cargan con demora.</p>
+    <p class="ts-do"><b>Qué hacemos:</b> revisarlo con cada cierre de mes antes de mover más inversión al sitio.</p>
+  </section>
+  <details class="ts-metodo">
+    <summary>Cómo se calcula</summary>
+    <ul>
+      <li>Sitio web = Google Ads + Meta Oportunidades + Remarketing + Tráfico al sitio. Quedan afuera Filtrado de Leads y Orgánicas (no pasan por el sitio) y las Campañas 1, 2 y 3 (terminal BYD). Formulario = Meta Formulario Por Marca.</li>
+      <li>Inversión, leads y ventas: Excel de Lu (INV x CONCE para el mes en curso, Resumen para el mes cerrado). Es la fuente oficial de leads y ventas. Remarketing y Tráfico al sitio no están en el Excel: su inversión y sus visitas salen de Meta.</li>
+      <li>Desde el 15/12 el Excel de Lu separa Oportunidades (solo la campaña "Oportunidades en el sitio web"), Remarketing y Tráfico al sitio, con su inversión, leads y ventas. En los meses en que el Excel todavía no los separaba, Oportunidades y Remarketing van en una sola fila y la inversión de Remarketing y Tráfico al sitio sale de Meta.</li>
+      <li>Visitas de pauta: sesiones de GA4 para Google (planilla de Tomás) y visitas a la página registradas por Meta para sus campañas, porque GA4 no separa Meta por campaña. Embudo y tabla usan el mismo total.</li>
+      <li>GA4 registra solo una parte de los leads de pauta del Excel (el resto llega sin origen). Por eso las conversiones se calculan con los leads del Excel.</li>
+      <li>La venta se lee sobre el último mes cerrado: las del mes en curso se cargan con demora. Con 2 o 3 ventas por mes en el sitio, cada venta mueve mucho los números.</li>
+      <li>Etapas 2 y 3: el sitio tiene que traer una proporción de leads de calidad (los que continúan la conversación) igual o mayor que el formulario, con un CPL de hasta 1,3 veces. Se mide cuando Smart mande la calificación de cada lead.</li>
+      <li>Meta final (etapa 4, definida por BRUM): de cada 100 leads del sitio, 4 a 5 terminan en venta. Se confirma con leads que tuvieron al menos 60 días para cerrarse y con unos 150 leads acumulados. Hasta entonces se muestra como referencia: solo cuenta las ventas informadas (puede haber leads que nunca respondieron o concesionarios que no avisaron) y las del último mes todavía pueden cerrarse.</li>
+      <li>El ancho de cada barra del embudo es proporcional a la raíz del volumen, para que los pasos chicos se vean.</li>
+    </ul>
+  </details>
+</div><div id="vista-sitio">
   <header>
     <p class="eyebrow">BRUM — Sitio · Pulso (snapshot diario)</p>
     <h1 id="ts-s-head">Cómo navega la gente en el sitio</h1>
     <p class="lead">Todo el que entra al sitio, venga del canal que venga: qué camino usa y dónde se corta.</p>
-    <p class="note">Datos actualizados: <b>16/12/2026 11:05</b>. Fuente: GA4 (planilla de Tomás).</p>
+    <p class="note">Datos actualizados: <b>16/12/2026 11:09</b>. Fuente: GA4 (planilla de Tomás).</p>
   </header>
   
   <div class="ts-top"><div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-s-cerrado" aria-pressed="true"></button><button type="button" id="ts-s-curso" aria-pressed="false"></button></div></div>
@@ -749,8 +745,9 @@ body.modo-sitio .wrap > #vista-sitio{display:block}
   $('ts-r-todos').onclick=function(){rMode='todos';ruta()};$('ts-r-pauta').onclick=function(){rMode='pauta';ruta()}}
  $('ts-p-cerrado').onclick=function(){render('cerrado')};$('ts-p-curso').onclick=function(){render('curso')};
  render('cerrado');
- var modo=function(){document.body.classList.toggle('modo-sitio',location.hash==='#sitio')};
+ var modo=function(){var h=location.hash;document.body.classList.toggle('modo-sitio',h==='#sitio');document.body.classList.toggle('modo-traspaso',h==='#formulario-a-web')};
  window.addEventListener('hashchange',modo);modo();
+
 })();
 </script>
 </div>

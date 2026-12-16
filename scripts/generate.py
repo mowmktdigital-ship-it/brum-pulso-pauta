@@ -1621,7 +1621,9 @@ def render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upda
     except Exception as e:  # nunca romper el Pulso por este bloque
         aviso = ('<section class="ts-wrap"><p class="note warn-note">El bloque "Sitio web vs. formulario" no se pudo '
                  'armar hoy ({}). El resto del tablero está actualizado.</p></section>').format(esc(type(e).__name__))
-        return aviso, '<div id="vista-sitio">' + aviso + '</div>'
+        # sin TS_CSS la página no sabe separar las solapas: se manda junto con el aviso
+        return TS_CSS, ('<div id="vista-traspaso">' + aviso + '</div><div id="vista-sitio">' + aviso + '</div>'
+                        '<script>(function(){' + TS_MODO_JS + '})();</script>')
 
 
 def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, updated_at):
@@ -1939,7 +1941,8 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
              'curLabel': cur['label'], 'prevLabel': prev['label'], 'post': leer_post_lead()}
     js = json.dumps(datos, ensure_ascii=False).replace('</', '<\\/')
     sitio_extra = _ts_sitio_extra(mes_cur, mes_prev)
-    traspaso = TS_CSS + TS_PAUTA_HTML + '<script>window.TS=' + js + ';</script>'
+    pauta = TS_CSS + TS_INDICE_HTML + '<script>window.TS=' + js + ';</script>'
+    traspaso = TS_PAUTA_HTML.replace('<!--UPDATED-->', esc(updated_at))
     # 14/12: la tarea diaria lee hasta 20.000 filas por pestaña (Tomás sacó su tope de 3.000). Si una llega
     # a ese máximo, faltan filas (las más chicas) y los totales quedan por debajo: se avisa en la página.
     cortadas = [n for n, f in (('GA4 Eventos', 'ga4_eventos.json'), ('GA4 Llegadas', 'ga4_llegadas.json'),
@@ -1953,9 +1956,9 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                  'Faltan las filas más chicas, así que algunos totales (leads por canal, WhatsApp, puertas de entrada) quedan por debajo '
                  'del real.</p>').format(', '.join('"{}"'.format(c) for c in cortadas))
         if 'GA4 Eventos' in cortadas:
-            traspaso = traspaso.replace('<section class="ts-sec">', aviso + '<section class="ts-sec">', 1)
-    sitio = TS_SITIO_HTML.replace('<!--AVISO-->', aviso).replace('<!--SITIO_EXTRA-->', sitio_extra).replace('<!--UPDATED-->', esc(updated_at)) + TS_JS
-    return traspaso, sitio
+            traspaso = traspaso.replace('<!--AVISO-->', aviso)
+    sitio = traspaso + TS_SITIO_HTML.replace('<!--AVISO-->', aviso).replace('<!--SITIO_EXTRA-->', sitio_extra).replace('<!--UPDATED-->', esc(updated_at)) + TS_JS.replace('/*MODO*/', TS_MODO_JS)
+    return pauta, sitio
 
 
 def _ts_tabla_html(rows, cols, top=15, orden=None, filtro=None, claves=None):
@@ -2440,10 +2443,10 @@ table.ts-side td.best{font-weight:700}
 .ts-pend{border:1px dashed var(--color-fg-muted);border-radius:10px;padding:14px 16px;font-size:.9em;color:var(--color-fg-muted)}
 .ts-pend b{color:var(--color-fg)}.ts-pend span{display:block;margin-top:4px;font-size:.9em}
 .ts-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ts-chips span{border:1px dashed var(--color-fg-muted);border-radius:999px;padding:4px 12px;font-size:.82em;color:var(--color-fg-muted)}
-#vista-sitio{display:none}
-body.modo-sitio .wrap > *{display:none}
-body.modo-sitio .wrap > #vista-sitio{display:block}
-.ts-detalle{margin:48px 0 12px;padding-top:18px;border-top:2px solid var(--color-fg)}
+#vista-sitio,#vista-traspaso{display:none}
+body.modo-sitio > .wrap > *,body.modo-traspaso > .wrap > *{display:none}
+body.modo-sitio > .wrap > #vista-sitio,body.modo-traspaso > .wrap > #vista-traspaso{display:block}
+.ts-ir{font-size:.85em;line-height:1.9;color:var(--color-fg-muted);margin:0 0 18px}.ts-ir a{color:var(--color-fg);white-space:nowrap}
 .ts-head{font-size:1.6em;line-height:1.2;margin:0 0 6px;max-width:30em}
 .ts-do{font-size:.9em;margin:10px 0 0;padding:8px 12px;border-left:3px solid var(--ts-web);background:var(--color-panel);border-radius:0 6px 6px 0}
 .ts-do:empty{display:none}
@@ -2453,10 +2456,16 @@ body.modo-sitio .wrap > #vista-sitio{display:block}
 .ts-post{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 14px;font-size:.92em}.ts-post b{font-weight:600}
 </style>"""
 
-TS_PAUTA_HTML = r"""<div class="ts-wrap" id="traspaso">
-  <p class="eyebrow" style="margin-bottom:4px">Sitio web vs. formulario</p>
-  <h2 class="ts-head" id="ts-head"></h2>
-  <p class="section-note" id="ts-lead"></p>
+# 16/12 (pedido de Agos): "Sitio web vs. formulario" sale de Pauta y pasa a la solapa "Formulario a Web"
+# (pauta.html#formulario-a-web), para que en Pauta se vea primero cómo vienen los leads.
+TS_PAUTA_HTML = r"""<div id="vista-traspaso">
+  <header>
+    <p class="eyebrow">BRUM — Formulario a Web · Pulso (snapshot diario)</p>
+    <h1 id="ts-head">Sitio web vs. formulario</h1>
+    <p class="lead" id="ts-lead"></p>
+    <p class="note">Datos actualizados: <b><!--UPDATED--></b>. Fuentes: Excel de Lu, Meta, Google Ads y GA4.</p>
+  </header>
+  <!--AVISO-->
   <div class="ts-top">
     <div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-p-cerrado" aria-pressed="true"></button><button type="button" id="ts-p-curso" aria-pressed="false"></button></div>
     <div class="ts-legend"><span><i class="ts-sw" style="background:var(--ts-web)"></i>Sitio web, sin Filtrado de Leads (no pasa por el sitio): Google, Oportunidades, Remarketing y Tráfico al sitio</span><span><i class="ts-sw" style="background:var(--ts-form)"></i>Formulario de Meta</span></div>
@@ -2523,15 +2532,13 @@ TS_PAUTA_HTML = r"""<div class="ts-wrap" id="traspaso">
       <li>El ancho de cada barra del embudo es proporcional a la raíz del volumen, para que los pasos chicos se vean.</li>
     </ul>
   </details>
-  <h2 class="ts-detalle">Detalle para operar la pauta</h2>
-  <ul class="ts-links">
-    <li><a href="#senales">Cómo viene la cuenta</a></li><li><a href="#objetivo">Avance hacia el objetivo del mes</a></li>
-    <li><a href="#alertas">Campañas con gasto y cero resultados</a></li><li><a href="#meta">Meta Ads por campaña</a></li>
-    <li><a href="#google">Google Ads por campaña</a></li><li><a href="#canales">Leads por canal</a></li>
-    <li><a href="#trafico-web">Tráfico pago a la web</a></li><li><a href="#dealers">CPL por concesionario</a></li>
-    <li><a href="#evolucion">Evolución mes a mes</a></li>
-  </ul>
 </div>"""
+
+TS_INDICE_HTML = r"""<p class="ts-ir" id="indice"><b>Ir a:</b> <a href="#senales">Cómo viene la cuenta</a> · <a href="#objetivo">Avance hacia el objetivo del mes</a> · <a href="#alertas">Campañas con gasto y cero resultados</a> · <a href="#meta">Meta Ads por campaña</a> · <a href="#google">Google Ads por campaña</a> · <a href="#canales">Leads por canal</a> · <a href="#trafico-web">Tráfico pago a la web</a> · <a href="#dealers">CPL por concesionario</a> · <a href="#evolucion">Evolución mes a mes</a></p>"""
+
+TS_MODO_JS = r""" var modo=function(){var h=location.hash;document.body.classList.toggle('modo-sitio',h==='#sitio');document.body.classList.toggle('modo-traspaso',h==='#formulario-a-web')};
+ window.addEventListener('hashchange',modo);modo();
+"""
 
 TS_SITIO_HTML = r"""<div id="vista-sitio">
   <header>
@@ -2715,8 +2722,7 @@ TS_JS = r"""<script>
   $('ts-r-todos').onclick=function(){rMode='todos';ruta()};$('ts-r-pauta').onclick=function(){rMode='pauta';ruta()}}
  $('ts-p-cerrado').onclick=function(){render('cerrado')};$('ts-p-curso').onclick=function(){render('curso')};
  render('cerrado');
- var modo=function(){document.body.classList.toggle('modo-sitio',location.hash==='#sitio')};
- window.addEventListener('hashchange',modo);modo();
+/*MODO*/
 })();
 </script>"""
 

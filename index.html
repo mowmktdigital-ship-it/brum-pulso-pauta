@@ -30,7 +30,7 @@
   nav a:hover { color: var(--color-fg); }
   nav a[aria-current="page"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: 600; }
   iframe { display: block; width: 100%; border: 0; min-height: 80vh; background: var(--color-bg); }
-  @media (max-width: 520px) { .brand { display: none; } .bar { gap: 22px; } }
+  @media (max-width: 620px) { .brand { display: none; } .bar { gap: 18px; overflow-x: auto; } nav a { white-space: nowrap; letter-spacing: 0.4px; font-size: 0.72em; } }
 </style>
 </head>
 <body>
@@ -39,12 +39,13 @@
     <span class="brand">Pulso BRUM</span>
     <a href="#comercial" data-tab="comercial">Comercial</a>
     <a href="#pauta" data-tab="pauta">Pauta</a>
+    <a href="#formulario-a-web" data-tab="formulario-a-web">Formulario a Web</a>
     <a href="#sitio" data-tab="sitio">Sitio</a>
   </div>
 </nav>
 <iframe id="vista" title="Pulso BRUM"></iframe>
 <script>
-  var PAGINAS = { comercial: "comercial.html", pauta: "pauta.html", sitio: "pauta.html?vista=sitio#sitio" };
+  var PAGINAS = { comercial: "comercial.html", pauta: "pauta.html", "formulario-a-web": "pauta.html?vista=formulario-a-web#formulario-a-web", sitio: "pauta.html?vista=sitio#sitio" };
   var vista = document.getElementById("vista");
   var observador = null;
 
@@ -58,6 +59,7 @@
   }
 
   vista.addEventListener("load", function () {
+    vista.style.height = ""; /* para que no herede el alto de la solapa anterior */
     ajustarAlto();
     try {
       if (observador) observador.disconnect();
