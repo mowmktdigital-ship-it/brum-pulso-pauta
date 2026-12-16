@@ -2069,14 +2069,18 @@ def _ts_reco_html(mes_cur, mes_prev, minimo=30):
         ant = None
     nombres = ['Entraron al recomendador', 'Empezaron la charla', 'Siguieron la charla (al menos una respuesta)', 'Pasaron a WhatsApp']
     tr = ''
+    sigue = [round(x / cur[0] * 100) for x in cur]
     for k, n in enumerate(nombres):
         p = cur[k] / cur[0] * 100
-        tr += ('<tr><td class="wrap">{}</td><td class="num">{}</td><td style="min-width:150px"><span style="display:flex;align-items:center;gap:8px">'
+        tr += ('<tr><td style="white-space:normal">{}</td><td class="num">{}</td><td style="min-width:150px"><span style="display:flex;align-items:center;gap:8px">'
                '<b style="min-width:2.6em;text-align:right">{}</b><i style="display:block;flex:1;height:8px">'
-               '<i style="display:block;height:8px;border-radius:4px;background:var(--ts-web);width:{:.0f}%"></i></i></span></td>{}</tr>').format(
-                   n, num(cur[k]), num(p), min(p, 100), '<td class="num">{}</td>'.format(num(ant[k] / ant[0] * 100)) if ant else '')
-    tabla = ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Paso</th><th class="num">Personas</th><th>De cada 100 que entraron</th>'
-             '{}</tr></thead><tbody>{}</tbody></table></div>').format('<th class="num">{}</th>'.format(nombre(mes_a)) if ant else '', tr)
+               '<i style="display:block;height:8px;border-radius:4px;background:var(--ts-web);width:{:.0f}%"></i></i></span></td>'
+               '<td class="num" style="color:var(--s-bad)">{}</td>{}</tr>').format(
+                   n, num(cur[k]), sigue[k], min(p, 100), '' if k == 0 else num(max(0, sigue[k - 1] - sigue[k])),
+                   '<td class="num">{}</td>'.format(num(ant[k] / ant[0] * 100)) if ant else '')
+    tabla = ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Paso</th><th class="num">Personas</th><th>Siguen, de cada 100</th>'
+             '<th class="num">Se fueron antes de este paso</th>{}</tr></thead><tbody>{}</tbody></table></div>').format(
+                 '<th class="num">Seguían en {}</th>'.format(nombre(mes_a).lower()) if ant else '', tr)
     cortos = ['entraron', 'empezaron la charla', 'siguieron la charla', 'pasaron a WhatsApp']
     tasas = [(cur[k] / cur[k - 1], k) for k in (1, 2, 3) if cur[k - 1]]
     k = min(tasas)[1]
@@ -2086,7 +2090,7 @@ def _ts_reco_html(mes_cur, mes_prev, minimo=30):
         res += (' En {} pasaban a WhatsApp {} de cada 100 que seguían la charla y ahora {}: antes de sacar conclusiones, confirmar con Smart '
                 'si es una caída real o un cambio en la medición.').format(nombre(mes_a).lower(), num(ant[3] / ant[2] * 100), num(cur[3] / cur[2] * 100))
     res += '</p>'
-    return res + tabla + ('<p class="note">Cuenta personas (aproximado) en la página /recomendador. Todavía no se puede ver en qué respuesta abandonan ni por qué: '
+    return res + tabla + ('<p class="note">El 100 de la primera fila es el punto de partida: todas las personas que entraron. Cuenta personas (aproximado) en la página /recomendador. Todavía no se puede ver en qué respuesta abandonan ni por qué: '
                           'esos datos se registran desde el 14/12 y llegan casi vacíos. Fuente: GA4.</p>')
 
 
@@ -2326,8 +2330,8 @@ def _ts_sitio_extra(mes_cur, mes_prev):
                   'De cada 100 personas que vieron la ficha de un auto, cuántas tocaron el botón de WhatsApp para consultar. '
                   'Ordenado de mayor a menor porcentaje' + (' · ' + autos_mes if autos_mes else '') + '.',
                   autos_html, 'GA4 Páginas')
-    out += bloque('Recomendador IA: en qué paso se va la gente',
-                  'De cada 100 personas que entran al recomendador, cuántas llegan a cada paso de la charla.',
+    out += bloque('Recomendador IA: hasta dónde llega la gente',
+                  'De cada 100 personas que entran al recomendador, cuántas siguen en cada paso y cuántas se van en el camino.',
                   _ts_reco_html(mes_cur, mes_prev), 'GA4 Recomendador')
     out += bloque('Por dónde entra la gente',
                   'La primera página que ve cada visita y cuántas se quedan. Una página con muchas visitas y pocas que se quedan está perdiendo gente apenas entra.',
