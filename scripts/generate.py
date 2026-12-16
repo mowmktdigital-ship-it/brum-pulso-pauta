@@ -2230,6 +2230,80 @@ def _ts_busquedas_html(busq, visibles=10):
     return out
 
 
+def _ts_nombre_pagina(p):
+    fijos = {'/': 'Home', '/buscar': 'Buscador', '/recomendador': 'Recomendador IA', '/notas': 'Notas', '/videos': 'Videos', '/herramientas': 'Herramientas',
+             '/herramientas/patentamiento': 'Calculadora de patentamiento', '/herramientas/patente-anual': 'Calculadora de patente anual',
+             '/herramientas/prestamo-prendario': 'Calculadora de préstamo prendario', '/herramientas/seguro': 'Calculadora de seguro',
+             '/herramientas/combustible': 'Calculadora de combustible', '/herramientas/puntos-de-carga': 'Mapa de puntos de carga'}
+    if p in fijos:
+        return fijos[p]
+    partes = p.strip('/').split('/')
+    ult = partes[-1].replace('-', ' ')
+    if partes[0] == 'marcas' and len(partes) == 2:
+        return 'Marca: ' + (ult.upper() if len(ult) <= 3 else ult.title())
+    if partes[0] == 'notas':
+        return 'Nota: ' + ult.capitalize()
+    if partes[0] == 'herramientas':
+        return 'Herramienta: ' + ult.capitalize()
+    return 'Ficha: ' + _ts_nombre_ficha(p) if len(partes) == 2 else p
+
+
+def _ts_llegadas_html(lleg, minimo=50, visibles=15):
+    """16/12 (pedido de Agos): una fila por página (antes se repetía por canal), con cuántas visitas se quedan y de dónde vienen."""
+    origen = {'google': 'Google pago', 'meta': 'Facebook e Instagram (pauta)', 'an': 'Audience Network (pauta)', 'org': 'Google y otros buscadores, sin pauta',
+              'dir': 'Directo', 'redes': 'Redes, sin pauta', 'ia': 'ChatGPT y otras IA', 'sin': 'Sin identificar', 'otros': 'Otros'}
+    reservadas = ('marcas', 'herramientas', 'notas', 'panel', 'videos', 'buscar', 'recomendador')
+    pags, sin_id, an, resto = {}, 0, [0, 0], [0, 0]
+    for r in lleg:
+        p = str(_ts_col(r, 'pagina')).strip().split('?')[0]
+        v, q = parse_num(_ts_col(r, 'sesiones')) or 0, parse_num(_ts_col(r, 'sesiones con')) or 0
+        if p.startswith('/panel'):  # uso interno
+            continue
+        if p.lower() == '(not set)':
+            sin_id += v
+            continue
+        p = '/' + p.strip('/')
+        g = _ts_grupo(_ts_col(r, 'fuente'), _ts_col(r, 'canal'))
+        x = pags.setdefault(p, [0, 0, {}])
+        x[0] += v
+        x[1] += q
+        x[2][g] = x[2].get(g, 0) + v
+        if p.count('/') == 2 and p.split('/')[1] not in reservadas:
+            t = an if g == 'an' else resto
+            t[0] += v
+            t[1] += q
+    fs = sorted(([_ts_nombre_pagina(p), v, q / v * 100] + list(max(o.items(), key=lambda z: z[1])) for p, (v, q, o) in pags.items() if v >= minimo),
+                key=lambda x: -x[1])
+    if not fs:
+        return ''
+    def tabla(xs):
+        tr = ''
+        for n, v, pq, g, gv in xs:
+            col = 'var(--s-bad)' if pq < 45 else 'var(--s-warn)' if pq < 60 else 'var(--s-ok)'
+            tr += ('<tr><td class="wrap">{}</td><td class="num">{}</td><td style="min-width:150px"><span style="display:flex;align-items:center;gap:8px">'
+                   '<b style="min-width:2.8em;text-align:right">{}</b><i style="display:block;flex:1;height:8px"><i style="display:block;height:8px;border-radius:4px;'
+                   'background:{};width:{:.0f}%"></i></i></span></td><td style="white-space:normal">{} <span style="color:var(--color-fg-muted)">({})</span></td></tr>').format(
+                       esc(n), num(v), pct(pq, 0), col, pq, esc(origen.get(g, 'Otros')), pct(gv / v * 100, 0))
+        return ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Entran por</th><th class="num">Visitas</th><th>Se quedan</th>'
+                '<th>Vienen sobre todo de</th></tr></thead><tbody>' + tr + '</tbody></table></div>')
+    peor = min(fs[:10], key=lambda x: x[2])
+    out = '<p class="ts-do"><b>Por donde más entran:</b> {} ({} visitas, se queda el {}). <b>Donde más gente se va:</b> {} ({} visitas, se queda el {}).'.format(
+        esc(fs[0][0]), num(fs[0][1]), pct(fs[0][2], 0), esc(peor[0]), num(peor[1]), pct(peor[2], 0))
+    if an[0] >= 100 and resto[0] >= 100:
+        out += ' En las fichas de autos, las visitas de Audience Network se quedan el {} y las del resto, el {}.'.format(pct(an[1] / an[0] * 100, 0), pct(resto[1] / resto[0] * 100, 0))
+    out += '</p>'
+    if len(fs) <= visibles + 3:
+        out += tabla(fs)
+    else:
+        out += tabla(fs[:visibles]) + '<details><summary>Ver las otras {} páginas</summary>{}</details>'.format(len(fs) - visibles, tabla(fs[visibles:]))
+    out += ('<div class="note"><b>Cómo leer esta tabla</b><ul style="margin:6px 0 0;padding-left:18px">'
+            '<li>"Se quedan" son las visitas que interactuaron: estuvieron más de 10 segundos, vieron otra página o hicieron una acción importante. Verde: 60% o más. Amarillo: de 45% a 60%. Rojo: menos de 45%.</li>'
+            '<li>"Vienen sobre todo de" es el origen con más visitas, y entre paréntesis, qué parte del total trae. Si una ficha está en rojo, mirar primero de dónde viene la gente y después la ficha.</li>'
+            '<li>Solo páginas con al menos {} visitas.{}</li></ul>Fuente: GA4.</div>').format(
+                minimo, ' Quedan afuera {} visitas en las que GA4 no registró la página.'.format(num(sin_id)) if sin_id else '')
+    return out
+
+
 def _ts_sitio_extra(mes_cur, mes_prev):
     """Bloques que se activan solos cuando Tomás carga las pestañas pedidas el 11/12."""
     def bloque(titulo, que, cuerpo, pedido):
@@ -2255,9 +2329,9 @@ def _ts_sitio_extra(mes_cur, mes_prev):
     out += bloque('Recomendador IA: en qué paso se va la gente',
                   'De cada 100 personas que entran al recomendador, cuántas llegan a cada paso de la charla.',
                   _ts_reco_html(mes_cur, mes_prev), 'GA4 Recomendador')
-    lleg_html = _ts_tabla_html(lleg, [('Página de llegada', ('pagina',)), ('Sesiones', ('sesiones',)), ('Con interacción', ('sesiones con',)), ('Eventos clave', ('eventos',))], orden='sesiones')
-    out += bloque('Por dónde entra la gente', 'Las páginas por las que llega la gente y cuántas visitas se quedan. Una página con muchas llegadas y poca interacción pierde gente apenas entra.',
-                  lleg_html, 'GA4 Llegadas')
+    out += bloque('Por dónde entra la gente',
+                  'La primera página que ve cada visita y cuántas se quedan. Una página con muchas visitas y pocas que se quedan está perdiendo gente apenas entra.',
+                  _ts_llegadas_html(lleg), 'GA4 Llegadas')
     return out
 
 
@@ -2577,7 +2651,7 @@ TS_JS = r"""<script>
   var hz=R.hizo||[];
   if($('ts-hizo')){var tot=['Todas las puertas',0,0,0,0];hz.forEach(function(x){for(var q=1;q<5;q++)tot[q]+=x[q]});
    var mx=[0,0,0,0,0];hz.forEach(function(x){if(x[1]>=100)for(var q=2;q<5;q++)mx[q]=Math.max(mx[q],x[q]/x[1])});
-   var ce=function(x,q,b){var v=x[1]?x[q]/x[1]:0;return '<td class="num">'+(b&&x[1]>=100&&v&&v===mx[q]?'<b style="color:var(--ts-web)">':'<span>')+pct(v*100)+(b&&x[1]>=100&&v&&v===mx[q]?'</b>':'</span>')+' <small style="color:var(--color-fg-muted)">('+fmt(x[q])+')</small></td>'};
+   var ce=function(x,q,b){var v=x[1]?x[q]/x[1]:0;return '<td class="num">'+(b&&x[1]>=100&&v&&v===mx[q]?'<b style="color:var(--ts-web)">':'<span>')+pct(v*100)+(b&&x[1]>=100&&v&&v===mx[q]?'</b>':'</span>')+' <span style="color:var(--color-fg-muted);font-size:.85em">('+fmt(x[q])+')</span></td>'};
    var tr=function(x,b){return '<tr'+(b?'':' style="font-weight:600"')+'><td>'+esc(x[0])+'</td><td class="num">'+fmt(x[1])+'</td>'+ce(x,2,b)+ce(x,3,b)+ce(x,4,b)+'</tr>'};
    $('ts-hizo').innerHTML=hz.length?'<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Entraron por · '+esc(mn)+'</th><th class="num">Visitas</th><th class="num">Vieron un auto</th><th class="num">Pasaron a WhatsApp</th><th class="num">Dejaron un lead</th></tr></thead><tbody>'+hz.map(function(x){return tr(x,true)}).join('')+tr(tot,false)+'</tbody></table></div>':pend('Qué hizo cada visita según la puerta de entrada.','GA4 Llegadas y acciones');}
   if($('ts-r-read')){var t='<b>Cómo se lee:</b> de '+fmt(R.ses)+' visitas, '+pct(R.ses?fue/R.ses*100:0)+' se fueron sin interactuar.';
