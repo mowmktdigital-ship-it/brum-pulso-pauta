@@ -147,7 +147,7 @@
       Esta página se regenera automáticamente una vez por día con datos de Meta Ads, Google Ads y el Excel de Lu.
       El diagnóstico narrativo, las recomendaciones y el seguimiento de pedidos siguen exclusivamente en el PDF semanal.
     </p>
-    <p class="note">Datos actualizados: <b>16/12/2026 11:00</b></p>
+    <p class="note">Datos actualizados: <b>16/12/2026 11:05</b></p>
     
     <div class="mes-sel-wrap" id="mes-sel-wrap" hidden>
       <label for="mes-sel">Ver mes:</label>
@@ -320,6 +320,7 @@ body.modo-sitio .wrap > #vista-sitio{display:block}
     <h2>Los dos embudos</h2>
     <p class="section-note" id="ts-fun-tag"></p>
     <div class="ts-g2" id="ts-funnels"></div>
+    <p class="ts-do" id="ts-fun-warn"></p>
     <p class="note">Leads y ventas: Excel de Lu. Visitas: GA4 para Google y Meta para sus campañas.</p>
   </section>
   <section class="ts-sec">
@@ -573,7 +574,7 @@ body.modo-sitio .wrap > #vista-sitio{display:block}
     <p class="eyebrow">BRUM — Sitio · Pulso (snapshot diario)</p>
     <h1 id="ts-s-head">Cómo navega la gente en el sitio</h1>
     <p class="lead">Todo el que entra al sitio, venga del canal que venga: qué camino usa y dónde se corta.</p>
-    <p class="note">Datos actualizados: <b>16/12/2026 11:00</b>. Fuente: GA4 (planilla de Tomás).</p>
+    <p class="note">Datos actualizados: <b>16/12/2026 11:05</b>. Fuente: GA4 (planilla de Tomás).</p>
   </header>
   
   <div class="ts-top"><div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-s-cerrado" aria-pressed="true"></button><button type="button" id="ts-s-curso" aria-pressed="false"></button></div></div>
@@ -644,7 +645,7 @@ body.modo-sitio .wrap > #vista-sitio{display:block}
  $('ts-verdict').textContent=met===T.gate.length?'Se cumplen las condiciones para pasar a la etapa siguiente.':'Seguimos en la etapa '+now+': faltan '+(T.gate.length-met)+' de '+T.gate.length+' condiciones. Mientras tanto seguimos los indicadores de las etapas que vienen.';
  $('ts-share').textContent='Inversión paga que va al sitio: '+pct(T.share[0])+' ('+T.curLabel+'), '+pct(T.share[1])+' ('+T.prevLabel+').';
  // embudo
- var funnel=function(name,col,inv,steps,k){var top=steps[0].v||1,h='';steps.forEach(function(s,i){var w=s.v==null?100:Math.max(3,Math.sqrt(s.v/top)*100);if(i>0){var p=steps[i-1];h+='<div class="ts-drop">'+(p.v&&s.v!=null?'<b>'+pct(s.v/p.v*100)+'</b> '+esc(s.pass||'pasa al paso siguiente'):'&nbsp;')+'</div>'}
+ var funnel=function(name,col,inv,steps,k){var top=steps[0].v||1,h='';steps.forEach(function(s,i){var w=s.v==null?100:Math.max(3,Math.sqrt(s.v/top)*100);if(i>0){var p=steps[i-1];h+='<div class="ts-drop">'+(p.v&&s.v!=null?'<b>'+pct(s.v/p.v*100)+'</b> '+esc(s.pass||'pasa al paso siguiente')+(s.cnt?' · '+fmt(s.v)+' de '+fmt(p.v)+' leads':''):'&nbsp;')+'</div>'}
   h+='<div class="'+(s.v==null?'ts-pend-bar':'')+'"><div class="ts-fs-row"><span>'+esc(s.l)+'</span><b>'+(s.v==null?'pendiente':fmt(s.v))+'</b></div><div class="ts-fbar'+(s.v===0?' zero':'')+'" style="width:'+(s.v===0?60:w)+'%;background:'+(s.v==null||s.v===0?'':col)+'"></div></div>'});
   return '<div class="ts-panel ts-fun"><h3>'+(col?'<span class="ts-sw" style="background:'+col+'"></span>':'')+esc(name)+'</h3><div class="inv">'+esc(inv)+'</div>'+h+(k?'<div class="ts-kpis">'+k.map(function(x){return '<div>'+esc(x[0])+'<b>'+esc(x[1])+'</b></div>'}).join('')+'</div>':'')+'</div>'};
  var render=function(key){var d=T.V[key],w=d.web,f=d.form,cl=d.cerrado;
@@ -659,9 +660,13 @@ body.modo-sitio .wrap > #vista-sitio{display:block}
   $('ts-lead').textContent=cl?'Con pocas ventas por mes en el sitio, cada venta mueve mucho el número.':'Las ventas del mes se cargan con demora: en el mes en curso se lee el costo por lead.';
   $('ts-do-vs').innerHTML=wc&&fc?'<b>Qué hacemos:</b> '+(wc/fc<=1.3?'el lead del sitio está dentro del límite (hasta 1,3 veces el de formulario): se puede sumar inversión al sitio de a poco, mirando la venta.':'todavía no sumar inversión al sitio: el lead del sitio cuesta más de 1,3 veces el de formulario.'):'';
   $('ts-do-camp').innerHTML='<b>Qué hacemos:</b> sacar Audience Network de Oportunidades y Remarketing (etapa 1 del plan): trae visitas que casi no dejan leads.';
+  // 16/12 (pedido de Agos): con menos de 10 ventas la conversión no alcanza para comparar
+  var pocas=[['El sitio',w],['El formulario',f]].filter(function(x){return x[1].leads&&x[1].ventas<10}).map(function(x){var v=x[1].ventas,l=x[1].leads;
+   return x[0]+' tuvo '+(v===0?'0 ventas':v===1?'una sola venta':'solo '+fmt(v)+' ventas')+(v===0?': con una, la conversión sería '+pct(1/l*100):': con una menos la conversión sería '+pct((v-1)/l*100)+' y con una más, '+pct((v+1)/l*100))+'.'});
+  $('ts-fun-warn').innerHTML=!cl?'<b>Ojo con las ventas de '+esc(mesTxt)+':</b> se cargan con demora. Para comparar la conversión a venta, mirar el mes cerrado.':pocas.length?'<b>Ojo, son pocas ventas.</b> '+pocas.join(' ')+' Todavía no alcanza para decir cuál convierte mejor.':'';
   $('ts-fun-tag').textContent=d.label+' · sin Campañas 1, 2 y 3 (terminal BYD)';
-  $('ts-funnels').innerHTML=funnel('Sitio web','var(--ts-web)','Inversión '+pesos(w.inv),[{l:'Visitas de pauta al sitio · GA4 y Meta',v:w.pauta||null},{l:'Leads de pauta · Excel de Lu',v:w.leads,pass:'de las visitas deja sus datos'},{l:'Ventas de pauta · Excel de Lu',v:w.ventas,pass:'de los leads compra'}],[['Costo por lead',full(wc)],['Costo por venta',cl?pesos(wv):'Se lee con el mes cerrado']])+
-   funnel('Formulario','var(--ts-form)','Inversión '+pesos(f.inv),[{l:'Abrieron el formulario · clics en Meta',v:f.clics||null},{l:'Leads del formulario · Excel de Lu',v:f.leads,pass:'de los que abren el formulario lo completa'},{l:'Ventas del formulario · Excel de Lu',v:f.ventas,pass:'de los leads compra'}],[['Costo por lead',full(fc)],['Costo por venta',cl?pesos(fv):'Se lee con el mes cerrado']]);
+  $('ts-funnels').innerHTML=funnel('Sitio web','var(--ts-web)','Inversión '+pesos(w.inv),[{l:'Visitas de pauta al sitio · GA4 y Meta',v:w.pauta||null},{l:'Leads de pauta · Excel de Lu',v:w.leads,pass:'de las visitas deja sus datos'},{l:'Ventas de pauta · Excel de Lu',v:w.ventas,pass:'de los leads compra',cnt:true}],[['Costo por lead',full(wc)],['Costo por venta',cl?pesos(wv):'Se lee con el mes cerrado']])+
+   funnel('Formulario','var(--ts-form)','Inversión '+pesos(f.inv),[{l:'Abrieron el formulario · clics en Meta',v:f.clics||null},{l:'Leads del formulario · Excel de Lu',v:f.leads,pass:'de los que abren el formulario lo completa'},{l:'Ventas del formulario · Excel de Lu',v:f.ventas,pass:'de los leads compra',cnt:true}],[['Costo por lead',full(fc)],['Costo por venta',cl?pesos(fv):'Se lee con el mes cerrado']]);
   var rows=[['Inversión',full(w.inv),full(f.inv),''],['Llegadas (visitas de pauta / clics al formulario)',w.pauta?fmt(w.pauta):'—',f.clics?fmt(f.clics):'—',''],['Leads',fmt(w.leads),fmt(f.leads),''],['Costo por lead',full(wc),full(fc),wc&&fc?(wc<fc?'w':'f'):''],['Ventas',fmt(w.ventas),fmt(f.ventas),''],['Conversión lead a venta',cl?pct(wr):'—',cl?pct(fr):'—',cl&&wr!=null&&fr!=null?(wr>fr?'w':'f'):''],['Costo por venta',cl?full(wv):'—',cl?full(fv):'—',cl&&wv&&fv?(wv<fv?'w':'f'):'']];
   $('ts-side').innerHTML='<thead><tr><th>'+esc(d.label)+'</th><th style="color:var(--ts-web)">Sitio web</th><th style="color:var(--ts-form)">Formulario</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="'+(r[3]==='w'?'best':'')+'">'+r[1]+'</td><td class="'+(r[3]==='f'?'best':'')+'">'+r[2]+'</td></tr>'}).join('')+'</tbody>';
   $('ts-camp').innerHTML='<thead><tr><th>Campaña · '+esc(d.label)+'</th><th>Inversión</th><th>Visitas al sitio</th><th>Leads</th><th>CPL</th><th>Ventas</th><th>Costo por venta</th></tr></thead><tbody>'+d.camp.map(function(c){var sub=c[0].charAt(0)==='·';return '<tr'+(sub?' style="color:var(--color-fg-muted)"':'')+'><td>'+esc(c[0])+(c[5]?'<br><small style="color:var(--color-fg-muted)">'+esc(c[5])+'</small>':'')+'</td><td>'+pesos(c[1])+'</td><td>'+(c[2]?fmt(c[2]):'—')+'</td><td>'+(c[3]==null?'—':fmt(c[3]))+'</td><td>'+(c[3]?full(c[1]/c[3]):'—')+'</td><td>'+(c[4]==null?'—':fmt(c[4]))+'</td><td>'+(c[4]&&cl?pesos(c[1]/c[4]):'—')+'</td></tr>'}).join('')+'</tbody>';
