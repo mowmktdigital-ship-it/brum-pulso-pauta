@@ -5,6 +5,7 @@ Generador estatico del "Pulso de Pauta BRUM" para Netlify.
 """
 import json
 import os
+import re
 import sys
 import datetime
 
@@ -1939,6 +1940,71 @@ def _ts_tabla_html(rows, cols, top=15, orden=None, filtro=None, claves=None):
     return '<div class="dash-table-wrap"><table class="pulso-table"><thead><tr>{}</tr></thead><tbody>{}</tbody></table></div>'.format(th, tr)
 
 
+def _ts_nombre_ficha(ruta):
+    """/chery/tiggo-4-1-5-l-hev -> Chery Tiggo 4 1.5 L HEV"""
+    marca, modelo = ruta.strip('/').split('/')[:2]
+    modelo = re.sub(r'-1$', '', modelo).replace('-', ' ')
+    modelo = re.sub(r'\b(my|am) ?2\d\b', '', modelo)  # año de modelo
+    modelo = re.sub(r'\b([1-3]) (\d)\b(?! asientos)', r'\1.\2', modelo)
+    siglas = ('hev', 'phev', 'mhev', 'cvt', 'adas', 'dct', 'edct', 'tdi', 'tsi', 'msi', 'csh', 'dht', 'xli', 'xei', 'seg', 'srx', 'xtr',
+              'sel', 'byd', 'gwm', 'gac', 'ram', 'bmw', 'jmc', 'ltz', 'xls', 'xlt', 'exl', 'wrv', 'hrv', 'suv', 'reev', 'euv', 'ice')
+    def w(x):
+        return x.upper() if (len(x) <= 2 and x not in ('my',)) or x in siglas else (x if x[:1].isdigit() else x.capitalize())
+    return ' '.join(w(x) for x in (marca.replace('-', ' ') + ' ' + modelo).split())
+
+
+def _ts_autos_html(mes_cur, mes_prev, minimo=100, visibles=15):
+    """16/12 (pedido de Agos): por ficha, personas que la vieron (GA4 Páginas) contra personas que tocaron WhatsApp
+    (brum_unidad_whatsapp en GA4 Recomendador). Va por personas y no por clics: una persona puede tocar varias veces."""
+    pags = _ts_tabla(load_optional('ga4_paginas.json', []))
+    recs = _ts_tabla(load_optional('ga4_recomendador.json', []))
+    def filas(mes):
+        cons = {}
+        for r in recs:
+            if _ts_mes(r) == mes and str(_ts_col(r, 'evento')).strip() == 'brum_unidad_whatsapp':
+                k = str(_ts_col(r, 'pagina')).strip()
+                cons[k] = cons.get(k, 0) + (parse_num(_ts_col(r, 'usuarios')) or 0)
+        res = []
+        for r in pags:
+            k = str(_ts_col(r, 'pagina')).strip()
+            if _ts_mes(r) != mes or k.strip('/').count('/') != 1 or k.startswith(('/marcas/', '/herramientas', '/notas', '/panel', '/videos')):
+                continue
+            vieron = parse_num(_ts_col(r, 'usuarios')) or 0
+            if vieron >= minimo:
+                c = cons.get(k, 0)
+                res.append((_ts_nombre_ficha(k), vieron, c, c / vieron * 100))
+        return sorted(res, key=lambda x: (-x[3], -x[1])) if cons else []
+    mes, fs = mes_cur, filas(mes_cur)
+    if len(fs) < 10:  # primeros días del mes: todavía no hay volumen, se muestra el mes cerrado
+        ant = filas(mes_prev)
+        if len(ant) > len(fs):
+            mes, fs = mes_prev, ant
+    if not fs:
+        return '', ''
+    tope = fs[0][3] or 1
+    def tabla(xs):
+        tr = ''.join(
+            '<tr><td class="wrap">{}</td><td class="num">{}</td><td class="num">{}</td><td style="min-width:150px">'
+            '<span style="display:flex;align-items:center;gap:8px"><b style="min-width:3.4em;text-align:right">{}</b>'
+            '<i style="display:block;flex:1;height:8px"><i style="display:block;height:8px;border-radius:4px;background:var(--ts-web);width:{:.0f}%"></i></i></span></td></tr>'
+            .format(esc(n), num(v), num(c), pct(p), p / tope * 100) for n, v, c, p in xs)
+        return ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Auto</th><th class="num">Lo vieron</th>'
+                '<th class="num">Consultaron</th><th>% que consultó</th></tr></thead><tbody>' + tr + '</tbody></table></div>')
+    mas = max(fs, key=lambda x: x[2])
+    vistos = sorted(fs, key=lambda x: -x[1])[:10]
+    poco = min(vistos, key=lambda x: x[3])
+    out = ('<p class="ts-do"><b>Más consultado:</b> {} ({} personas). <b>Mejor porcentaje:</b> {} ({}). '
+           '<b>Muy visto y poco consultado:</b> {} ({} personas lo vieron, consultó el {}).</p>').format(
+               esc(mas[0]), num(mas[2]), esc(fs[0][0]), pct(fs[0][3]), esc(poco[0]), num(poco[1]), pct(poco[3]))
+    out += tabla(fs[:visibles])
+    if len(fs) > visibles:
+        out += '<details><summary>Ver los otros {} autos</summary>{}</details>'.format(len(fs) - visibles, tabla(fs[visibles:]))
+    out += ('<p class="note">Cada fila es una versión. Solo fichas que vieron al menos {} personas: con menos, una consulta mueve mucho el porcentaje. '
+            'Consultaron = personas que tocaron WhatsApp en la ficha (aproximado; no es un lead confirmado). Un porcentaje bajo es una señal para revisar '
+            'precio, fotos y datos de esa ficha. Fuente: GA4.</p>').format(minimo)
+    return out, '{} {}'.format(MESES[int(mes[4:6]) - 1].capitalize(), mes[:4])
+
+
 def _ts_sitio_extra(mes_cur, mes_prev):
     """Bloques que se activan solos cuando Tomás carga las pestañas pedidas el 11/12."""
     def bloque(titulo, que, cuerpo, pedido):
@@ -1951,7 +2017,6 @@ def _ts_sitio_extra(mes_cur, mes_prev):
         cur = [r for r in t if _ts_mes(r) == mes_cur]
         return cur or [r for r in t if _ts_mes(r) == mes_prev]
     busq = del_mes('ga4_busquedas.json')
-    autos = del_mes('ga4_autos.json')
     reco = del_mes('ga4_recomendador.json')
     lleg = del_mes('ga4_llegadas.json')
     acc = del_mes('ga4_llegadas_acciones.json')
@@ -1959,9 +2024,11 @@ def _ts_sitio_extra(mes_cur, mes_prev):
     out += bloque('Búsquedas sin resultados', 'Lo que la gente busca en el catálogo y no encuentra: modelos sin cargar, otras formas de escribirlos o categorías que faltan.',
                   _ts_tabla_html(busq, [('Texto buscado', ('texto',)), ('Búsquedas', ('cantidad',)), ('Personas', ('usuarios',))],
                                  orden='cantidad', claves=['texto'], filtro=lambda r: str(_ts_col(r, 'resultados')).strip() == '0'), 'GA4 Búsquedas')
-    out += bloque('Autos más vistos contra más consultados', 'Una ficha muy vista y poco consultada tiene un problema en la ficha; una poco vista y muy consultada conviene empujarla con pauta.',
-                  _ts_tabla_html(autos, [('Evento', ('evento',)), ('Marca', ('marca',)), ('Modelo', ('modelo',)), ('Cantidad', ('cantidad',)), ('Personas', ('usuarios',))],
-                                 top=25, orden='cantidad', claves=['modelo']), 'GA4 Autos')
+    autos_html, autos_mes = _ts_autos_html(mes_cur, mes_prev)
+    out += bloque('Autos más vistos contra más consultados',
+                  'De cada 100 personas que vieron la ficha de un auto, cuántas tocaron el botón de WhatsApp para consultar. '
+                  'Ordenado de mayor a menor porcentaje' + (' · ' + autos_mes if autos_mes else '') + '.',
+                  autos_html, 'GA4 Páginas')
     out += bloque('Dónde se corta el recomendador', 'En qué respuesta abandona la gente la charla, cuántos dicen estar decididos y por qué piden hablar con una persona.',
                   _ts_tabla_html(reco, [('Evento', ('evento',)), ('Turno', ('turno',)), ('Decidido', ('decidido',)), ('Motivo', ('motivo',)), ('Cantidad', ('cantidad',)), ('Personas', ('usuarios',))],
                                  top=25, orden='cantidad', claves=['turno', 'decidido', 'motivo']), 'GA4 Recomendador')
