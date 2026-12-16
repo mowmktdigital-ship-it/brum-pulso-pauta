@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generado": "2026-12-16T12:19:15.957937Z",
+ "generado": "2026-12-16T13:42:18.953349Z",
  "panel_al": "16/12",
  "semana": {
   "desde": "2026-12-09",
@@ -42,9 +42,9 @@
   "pre_leads": 372
  },
  "nutrir": {
-  "leads": 761,
+  "leads": 760,
   "pct": 48.1,
-  "pre_leads": 1581,
+  "pre_leads": 1580,
   "desde": "2026-11-18",
   "hasta": "2026-12-15",
   "texto": "18/11 al 15/12"
