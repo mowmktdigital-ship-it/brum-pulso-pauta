@@ -1404,7 +1404,7 @@ def _post_lead_json():
         at = d.get('atencion') or {}
         if at.get('compran_menos_30_dias'):
             items.append(('Atención', 'De {} personas que dijeron comprar en menos de 30 días ({}), solo {} escribieron a un asesor ({}). '
-                          '{} tocaron el botón de WhatsApp y no escribieron, y {} no tuvieron contacto.'.format(
+                          '{} tocaron el botón de WhatsApp y no escribieron, y {} no llegaron a WhatsApp (no dejaron su contacto).'.format(
                               n(at['compran_menos_30_dias']), d['semana']['texto'], n(at.get('escribieron')), p(at.get('pct_escribio')),
                               n(at.get('tocaron_no_escribieron')), n(at.get('sin_contactar')))))
         pt = ((d.get('pre_leads') or {}).get('por_tipo')) or {}
@@ -1461,11 +1461,11 @@ def leer_post_lead():
     try:
         at = card('¿Atendemos a los que quieren comprar?')
         m1 = re.search(n + r' de ' + n + r' personas que dijeron comprar en menos de 30 días \(([^)]*)\)', at or '')
-        m2 = re.search(n + r' tocaron el botón de WhatsApp y no escribieron · ' + n + r' sin contactar', at or '')
+        m2 = re.search(n + r' tocaron el botón de WhatsApp y no escribieron · ' + n + r' (?:sin contactar|no llegaron a WhatsApp)', at or '')
         m3 = re.search(r'(\d+%) de los compradores', at or '')
         if m1 and m2 and m3:
             items.append(('Atención', 'De {} personas que dijeron comprar en menos de 30 días ({}), solo {} escribieron a un asesor ({}). '
-                          '{} tocaron el botón de WhatsApp y no escribieron, y {} no tuvieron contacto.'.format(
+                          '{} tocaron el botón de WhatsApp y no escribieron, y {} no llegaron a WhatsApp (no dejaron su contacto).'.format(
                               m1.group(2), m1.group(3), m1.group(1), m3.group(1), m2.group(1), m2.group(2))))
         ho = card('¿Usamos el hand off del panel?')
         m = re.search(r'¿Usamos el hand off del panel\? \S+(?: \S+)? ' + n + r' hand off enviados en la semana Sobre ' + n + ' charlas', ho or '')
