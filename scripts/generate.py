@@ -1756,6 +1756,11 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
             return None
         return sum(parse_num(_ts_col(r, 'sesiones')) or 0 for r in rows if es_ficha(_ts_col(r, 'pagina')))
 
+    def trafico_sitio(mes):
+        # 16/12: la campaña "Tráfico al sitio" llega a GA4 como "facebook / cpc" (utm trafico_al_sitio)
+        fs = [r for r in canales if _ts_mes(r) == mes and str(_ts_col(r, 'fuente')).strip().lower() == 'facebook / cpc']
+        return [sum(parse_num(_ts_col(r, 'sesiones')) or 0 for r in fs), sum(parse_num(_ts_col(r, 'sesiones con')) or 0 for r in fs)]
+
     def vista(cur):
         mi = m - 1 if cur else mp - 1
         camp = camp_cur if cur else camp_prev
@@ -1845,7 +1850,7 @@ def _render_traspaso_y_sitio(excel_values, resumen_values, now, mes_cerrado, upd
                 'rec': dict({'cat': pg.get('/buscar', (0, 0))[0], 'recu': pg.get('/recomendador', (0, 0))[0],
                              'reck': pg.get('/recomendador', (0, 0))[1], 'fichadir': ficha_directa(mes)},
                             **_ts_recorrido(eventos, mes)),
-                'sin_origen': sin_origen, 'cerrado': not cur, 'ruta': ruta(mes, gc)}
+                'sin_origen': sin_origen, 'mes': mes, 'tras': trafico_sitio(mes), 'cerrado': not cur, 'ruta': ruta(mes, gc)}
 
     V = {'cerrado': vista(False), 'curso': vista(True)}
     # Eventos de calidad que devuelve el CRM (si la planilla de Tomás los trae)
@@ -2306,6 +2311,8 @@ def _ts_llegadas_html(lleg, minimo=50, visibles=15):
         esc(fs[0][0]), num(fs[0][1]), pct(fs[0][2], 0), esc(peor[0]), num(peor[1]), pct(peor[2], 0))
     if an[0] >= 100 and resto[0] >= 100:
         out += ' En las fichas de autos, las visitas de Audience Network se quedan el {} y las del resto, el {}.'.format(pct(an[1] / an[0] * 100, 0), pct(resto[1] / resto[0] * 100, 0))
+        if _ts_mes(lleg[0]) == '202612':
+            out += ' Audience Network se sacó de casi todas las campañas el 15/12: estos datos son casi todos de antes.'
     out += '</p>'
     if len(fs) <= visibles + 3:
         out += tabla(fs)
@@ -2547,6 +2554,7 @@ TS_SITIO_HTML = r"""<div id="vista-sitio">
     <p class="lead">Todo el que entra al sitio, venga del canal que venga: qué camino usa y dónde se corta.</p>
     <p class="note">Datos actualizados: <b><!--UPDATED--></b>. Fuente: GA4 (planilla de Tomás).</p>
   </header>
+  <div class="ts-do" id="ts-s-cambios" style="margin-bottom:18px"></div>
   <!--AVISO-->
   <div class="ts-top"><div class="ts-seg" role="group" aria-label="Período"><button type="button" id="ts-s-cerrado" aria-pressed="true"></button><button type="button" id="ts-s-curso" aria-pressed="false"></button></div></div>
   <section class="ts-sec">
@@ -2632,7 +2640,7 @@ TS_JS = r"""<script>
   $('ts-head').textContent=cl?(wv&&fv?(wv>=fv?'En '+mesTxt+', cada venta del sitio costó '+veces(wv/fv)+' veces lo que una del formulario':'En '+mesTxt+', cada venta del sitio costó '+pct((1-wv/fv)*100)+' menos que una del formulario'):'En '+mesTxt+' el sitio no tuvo ventas suficientes para comparar'):(wc&&fc?'En '+mesTxt+', cada lead del sitio cuesta '+veces(wc/fc)+' veces el del formulario':'Sitio web vs. formulario');
   $('ts-lead').textContent=cl?'Con pocas ventas por mes en el sitio, cada venta mueve mucho el número.':'Las ventas del mes se cargan con demora: en el mes en curso se lee el costo por lead.';
   $('ts-do-vs').innerHTML=wc&&fc?'<b>Qué hacemos:</b> '+(wc/fc<=1.3?'el lead del sitio está dentro del límite (hasta 1,3 veces el de formulario): se puede sumar inversión al sitio de a poco, mirando la venta.':'todavía no sumar inversión al sitio: el lead del sitio cuesta más de 1,3 veces el de formulario.'):'';
-  $('ts-do-camp').innerHTML='<b>Qué hacemos:</b> sacar Audience Network de Oportunidades y Remarketing (etapa 1 del plan): trae visitas que casi no dejan leads.';
+  $('ts-do-camp').innerHTML='<b>Qué hicimos:</b> el 15/12 se sacó Audience Network de Remarketing y de casi todo Oportunidades (etapa 1 del plan), porque trae visitas que casi no dejan leads. Los números de esta tabla son casi todos de antes del cambio.';
   // 16/12 (pedido de Agos): con menos de 10 ventas la conversión no alcanza para comparar
   var pocas=[['El sitio',w],['El formulario',f]].filter(function(x){return x[1].leads&&x[1].ventas<10}).map(function(x){var v=x[1].ventas,l=x[1].leads;
    return x[0]+' tuvo '+(v===0?'0 ventas':v===1?'una sola venta':'solo '+fmt(v)+' ventas')+(v===0?': con una, la conversión sería '+pct(1/l*100):': con una menos la conversión sería '+pct((v-1)/l*100)+' y con una más, '+pct((v+1)/l*100))+'.'});
@@ -2698,8 +2706,13 @@ TS_JS = r"""<script>
   var rb=function(s,e){return (1-e/s)*100},rc=function(v){return v>=55?'var(--s-bad)':v>=40?'var(--s-warn)':'var(--s-ok)'};
   var cf=function(pre){var c=d.canales.filter(function(x){return x[0].indexOf(pre)===0})[0];return c&&c[1]?rb(c[1],c[4]):null};
   var rg=cf('Google pago'),rm=cf('Meta pago · Facebook'),ra=cf('Meta pago · Audience');
-  if($('ts-s-head'))$('ts-s-head').textContent=rg!=null&&rm!=null&&rg<rm?'Google pago es el tráfico que más se queda: '+pct(rg)+' de rebote contra '+pct(rm)+' de Meta pago':'Cómo navega la gente en el sitio';
-  $('ts-do-canal').innerHTML=rg!=null&&rm!=null?'<b>Qué hacemos:</b> para llevar gente al sitio, priorizar Google y Facebook/Instagram'+(ra!=null?'; Audience Network rebota '+pct(ra)+'.':'.'):'';
+  if($('ts-s-head'))$('ts-s-head').textContent=rg!=null&&rm!=null&&rg<rm?'En '+d.label.split(' · ')[0].toLowerCase()+', Google pago '+(d.cerrado?'fue':'es')+' el tráfico que más se '+(d.cerrado?'quedó':'queda')+': '+pct(rg)+' de rebote contra '+pct(rm)+' de Meta pago':'Cómo navega la gente en el sitio';
+  // 16/12 (pedido de Agos): aclarar debajo de los porcentajes los cambios hechos en las campañas. Fechas tomadas de Meta.
+  if($('ts-s-cambios')){var mp=d.canales.filter(function(x){return x[0].indexOf('Meta pago · Facebook')===0})[0],ts=d.tras||[0,0],nt=['<b>Para leer estos porcentajes.</b> "Meta pago" son las visitas al sitio que llegan por anuncios de Facebook, Instagram y WhatsApp: sobre todo Oportunidades, Remarketing y, hasta el 20/11, Tráfico al sitio. También entran algunas visitas de los anuncios de formulario.'];
+   if(mp&&ts[0]>=100&&mp[1]-ts[0]>=100)nt.push('<b>Tráfico al sitio, pausada el 20/11:</b> trajo '+fmt(ts[0])+' de las '+fmt(mp[1])+' visitas de Meta pago del mes, con '+pct(rb(ts[0],ts[1]))+' de rebote. Sin esa campaña, Meta pago queda en '+pct(rb(mp[1]-ts[0],mp[4]-ts[1]))+'.');
+   if(d.mes==='202612'&&ra!=null)nt.push('<b>Audience Network, fuera desde el 15/12:</b> se sacó de Remarketing y de casi todo Oportunidades. Su rebote ('+pct(ra)+') es casi todo de antes del cambio, así que todavía no muestra la mejora.');
+   $('ts-s-cambios').innerHTML=nt.map(function(x,i){return '<p style="margin:'+(i?'8px':'0')+' 0 0">'+x+'</p>'}).join('')}
+  $('ts-do-canal').innerHTML=rg!=null&&rm!=null?'<b>Qué hacemos:</b> para llevar gente al sitio, priorizar Google y Facebook/Instagram'+(ra!=null?'. Audience Network rebota '+pct(ra)+': se sacó de Remarketing y de casi todo Oportunidades el 15/12.':'.'):'';
   var cm=Math.max.apply(null,d.canales.map(function(c){return c[1]}).concat([1]));
   $('ts-canales').innerHTML=d.canales.length?d.canales.map(function(c){return '<div class="ts-crow"><span>'+esc(c[0])+'</span><span class="ts-track"><span class="ts-bar'+(c[3]==='w'?'':c[3]==='u'?' unk':' q')+'" style="width:'+(c[1]/cm*100)+'%"></span></span><span class="num">'+fmt(c[1])+'</span><span class="num" style="color:'+(c[1]?rc(rb(c[1],c[4])):'')+';font-weight:600">'+(c[1]?pct(rb(c[1],c[4])):'—')+'</span><span class="num">'+fmt(c[2])+'</span><span class="num"><b>'+(c[3]==='u'||!c[1]?'—':pct(c[2]/c[1]*100))+'</b></span></div>'}).join(''):'<p class="note">Sin datos de GA4 en la planilla de Tomás.</p>';
   var sum=function(fl){return d.canales.filter(fl).reduce(function(a,c){return [a[0]+c[1],a[1]+c[4]]},[0,0])};
