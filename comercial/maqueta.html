@@ -325,7 +325,7 @@ $('tcan').innerHTML=`<thead><tr><th>Canal</th><th class="n">Leads</th><th class=
 // Atención
 const at=[['★★★ Compra en menos de 30 días',161,66,53,42,38,'2 h'],['★★ Entre 1 y 3 meses',93,27,15,51,41,'5 h'],['★ 4 meses o más',90,10,50,30,52,'9 h'],['— Todavía no lo dijo',63,0,0,63,29,'—']];
 const tA=at.reduce((a,r)=>[0,r[1]+a[1],r[2]+a[2],r[3]+a[3],r[4]+a[4],r[5]+a[5]],[0,0,0,0,0,0]);
-$('tat').innerHTML=`<thead><tr><th>Intención de compra</th><th class="n">Charlas</th><th class="n">Escribieron</th><th class="n">Tocaron, no escribieron</th><th class="n">Sin contactar</th><th class="n">% que escribió</th><th class="n sim">Resolvió la IA</th><th class="n sim">1er contacto</th></tr></thead><tbody>`+
+$('tat').innerHTML=`<thead><tr><th>Intención de compra</th><th class="n">Pre-leads</th><th class="n">Escribieron</th><th class="n">Tocaron, no escribieron</th><th class="n">No llegaron a WhatsApp</th><th class="n">% que escribió</th><th class="n sim">Resolvió la IA</th><th class="n sim">1er contacto</th></tr></thead><tbody>`+
  at.map(r=>`<tr><td class="s">${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td class="n">${r[4]}</td><td class="n s">${pc(r[2],r[1])}</td><td class="n sim">${r[5]}</td><td class="n sim">${r[6]}</td></tr>`).join('')+
  `<tr class="tot"><td>Total</td><td class="n">${tA[1]}</td><td class="n">${tA[2]}</td><td class="n">${tA[3]}</td><td class="n">${tA[4]}</td><td class="n">${pc(tA[2],tA[1])}</td><td class="n sim">${tA[5]} (39%)</td><td class="n sim">4 h</td></tr></tbody>`;
 

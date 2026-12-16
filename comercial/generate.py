@@ -227,7 +227,7 @@ def tabla_atencion(sem):
               f'<td class="num strong">{num(sem["sin_contactar"])}</td><td class="num strong">{pct(sem["pct_whatsapp"])}</td></tr>')
     return ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Intención de compra</th>'
             '<th class="num">Pre-leads</th><th class="num">Escribieron por WhatsApp</th>'
-            '<th class="num">Tocaron el botón y no escribieron</th><th class="num">Sin contactar</th>'
+            '<th class="num">Tocaron el botón y no escribieron</th><th class="num">No llegaron a WhatsApp</th>'
             f'<th class="num">% que escribió</th></tr></thead><tbody>{filas}</tbody></table></div>')
 
 
@@ -247,7 +247,7 @@ def tabla_tipo(sem):
                   f'<td class="num">{num(d.get("sin_contactar", 0))}</td><td class="num strong">{pct(ratio(d.get("escribieron", 0), tot))}</td></tr>')
     return ('<div class="dash-table-wrap"><table class="pulso-table"><thead><tr><th>Tipo</th>'
             '<th class="num">Pre-leads</th><th class="num">% del total</th><th class="num">Escribieron por WhatsApp</th>'
-            '<th class="num">Tocaron el botón y no escribieron</th><th class="num">Sin contactar</th>'
+            '<th class="num">Tocaron el botón y no escribieron</th><th class="num">No llegaron a WhatsApp</th>'
             f'<th class="num">% que escribió</th></tr></thead><tbody>{filas}</tbody></table></div>')
 
 
@@ -345,11 +345,12 @@ def construir(panel, excel, notas, ahora, objetivos=None):
         None,
         f'{len(atrasados)} de {len(conc)} concesionarios con objetivo {verbo} debajo del {int(ATRASADO_PCT)}% de su meta'))
     sig.append(sig_card(
-        '¿Atendemos a los que quieren comprar?', estado_atencion(ult['pct_tres']), pct(ult['pct_tres']),
-        'de los compradores inmediatos escribió a un asesor',
+        '¿Cuántos de los que quieren comprar llegan a un asesor?', estado_atencion(ult['pct_tres']), pct(ult['pct_tres']),
+        'de los compradores inmediatos dejó su WhatsApp',
         f'{num(ult["tres_escribieron"])} de {num(ult["tres_total"])} personas que dijeron comprar en menos de 30 días ({rango})',
         delta_pp(ult['pct_tres'], ant and ant['pct_tres']),
-        f'{num(ult["tres_tocaron_no"])} tocaron el botón de WhatsApp y no escribieron · {num(ult["tres_sin_contactar"])} sin contactar'))
+        f'{num(ult["tres_tocaron_no"])} tocaron el botón de WhatsApp y no escribieron · {num(ult["tres_sin_contactar"])} no llegaron a WhatsApp. '
+        'Los que escriben quedan todos en el CRM con asesor: el resto no dejó cómo contactarlo'))
     sig.append(sig_card(
         '¿Cuántos pre-leads pasan a WhatsApp?', 'nometa', pct(ult['pct_whatsapp']), 'de los pre-leads',
         f'{num(ult["escribieron"])} escribieron por WhatsApp de {num(ult["charlas"])} pre-leads: charlas con la IA y consultas por ficha ({rango})',
@@ -397,16 +398,23 @@ def construir(panel, excel, notas, ahora, objetivos=None):
             'El costo por venta solo de pauta está en la pestaña Pauta. Falta que Brum defina cuánto es aceptable',
             etiqueta=None if ref else 'Sin meta'))
 
-    # Alerta
+    # Alerta (16/12): el corte está antes del asesor, en el sitio. Se muestra siempre que haya datos.
     alerta = ''
-    if ult['pct_tres'] is not None and ult['pct_tres'] < ATENCION_AMARILLO:
+    if ult['pct_tres'] is not None:
         no_esc = ult['tres_total'] - ult['tres_escribieron']
-        alerta = (f'<div class="entrega-alerta bad">{ICONO_ALERTA}<span><b>Alerta de la semana:</b> {num(no_esc)} de {num(ult["tres_total"])} '
-                  f'compradores inmediatos ({pct(ratio(no_esc, ult["tres_total"]))}) no escribieron a un asesor. '
-                  f'{num(ult["tres_tocaron_no"])} llegaron a tocar el botón de WhatsApp: son los primeros a recuperar con el hand off.</span></div>')
-    elif ult['pct_tres'] is not None and ult['pct_tres'] < ATENCION_VERDE:
-        alerta = (f'<div class="entrega-alerta warn">{ICONO_ALERTA}<span><b>A seguir:</b> {pct(100 - ult["pct_tres"])} de los compradores inmediatos '
-                  f'todavía no escribió a un asesor ({rango}).</span></div>')
+        tp = ult.get('tipo') or {}
+        chat, ficha = tp.get('charla') or {}, tp.get('consulta') or {}
+        extra = ''
+        if chat.get('n') and ficha.get('n'):
+            extra = (f' La consulta por ficha lleva a WhatsApp al {pct(ratio(ficha.get("escribieron", 0), ficha["n"]))} y '
+                     f'la charla con la IA al {pct(ratio(chat.get("escribieron", 0), chat["n"]))}.')
+        nivel = 'bad' if ult['pct_tres'] < ATENCION_AMARILLO else 'warn' if ult['pct_tres'] < ATENCION_VERDE else ''
+        if nivel:
+            alerta = (f'<div class="entrega-alerta {nivel}">{ICONO_ALERTA}<span><b>Se pierden en el sitio, no en la atención:</b> '
+                      f'{num(no_esc)} de {num(ult["tres_total"])} compradores inmediatos ({pct(ratio(no_esc, ult["tres_total"]))}) '
+                      f'no llegaron a dejar su WhatsApp ({rango}). Los que escriben quedan todos con asesor.{extra} '
+                      f'Lo que hay que mejorar es cómo conseguimos el contacto: botón de asesor en el chat, hand off y '
+                      f'pedir el WhatsApp antes de mandar a la persona a la app.</span></div>')
 
     # Evolución semanal
     minis = ''.join([
@@ -666,7 +674,7 @@ TEMPLATE = r"""<!doctype html>
     <details class="methodology">
       <summary>Cómo se construye este pulso</summary>
       <ul>
-        <li><b>Atención y pre-leads:</b> lista de pre-leads del panel de Smart Chatting, por semana de 7 días. "Escribieron" = la persona siguió por WhatsApp (tiene lead en el CRM); "tocaron el botón y no escribieron" y "sin contactar" salen de la misma lista. Solo se publican totales: ningún dato de personas.</li>
+        <li><b>Atención y pre-leads:</b> lista de pre-leads del panel de Smart Chatting, por semana de 7 días. "Escribieron" = la persona siguió por WhatsApp (tiene lead en el CRM); "tocaron el botón y no escribieron" y "no llegaron a WhatsApp" salen de la misma lista: son personas que no dejaron su contacto, no leads sin atender (todos los leads del CRM tienen asesor). Solo se publican totales: ningún dato de personas.</li>
         <li><b>Compradores inmediatos:</b> los que dijeron en la charla que compran en menos de 30 días (3 estrellas). Semáforo propuesto, a validar con Brum: verde desde {atencion_verde}% que escribe a un asesor, amarillo desde {atencion_amarillo}%, rojo debajo.</li>
         <li><b>Objetivo de leads:</b> fila TOTAL de la hoja "INV x CONCE Proyeccion" del Excel de seguimiento. Usa la misma proyección y los mismos umbrales que la pestaña Pauta (verde desde {proy_verde}%, amarillo desde {proy_amarillo}%), para que las dos pestañas muestren el mismo número.</li>
         <li><b>Concesionarios:</b> proyección a fin de mes contra el objetivo de cada uno. Atrasado = menos del {atrasado}% del objetivo, el mismo criterio que Pauta.</li>
