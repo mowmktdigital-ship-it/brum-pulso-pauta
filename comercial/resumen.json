@@ -1,60 +1,60 @@
 {
  "version": 1,
- "generado": "2026-12-17T14:45:01.391656Z",
- "panel_al": "17/12",
+ "generado": "2026-12-18T13:53:04.132404Z",
+ "panel_al": "18/12",
  "semana": {
-  "desde": "2026-12-10",
-  "hasta": "2026-12-16",
-  "texto": "10/12 al 16/12"
+  "desde": "2026-12-11",
+  "hasta": "2026-12-17",
+  "texto": "11/12 al 17/12"
  },
  "atencion": {
-  "compran_menos_30_dias": 163,
-  "escribieron": 74,
-  "pct_escribio": 45.4,
-  "tocaron_no_escribieron": 55,
-  "sin_contactar": 34
+  "compran_menos_30_dias": 153,
+  "escribieron": 72,
+  "pct_escribio": 47.1,
+  "tocaron_no_escribieron": 50,
+  "sin_contactar": 31
  },
  "pre_leads": {
-  "total": 372,
-  "escribieron": 107,
-  "pct_escribio": 28.8,
+  "total": 348,
+  "escribieron": 106,
+  "pct_escribio": 30.5,
   "por_tipo": {
    "charla": {
-    "pre_leads": 127,
-    "escribieron": 11,
+    "pre_leads": 120,
+    "escribieron": 8,
     "tocaron_no_escribieron": 7,
-    "sin_contactar": 109,
-    "pct_escribio": 8.7,
-    "tres_estrellas": 47
+    "sin_contactar": 105,
+    "pct_escribio": 6.7,
+    "tres_estrellas": 42
    },
    "consulta": {
-    "pre_leads": 245,
-    "escribieron": 96,
-    "tocaron_no_escribieron": 110,
-    "sin_contactar": 39,
-    "pct_escribio": 39.2,
-    "tres_estrellas": 116
+    "pre_leads": 228,
+    "escribieron": 98,
+    "tocaron_no_escribieron": 97,
+    "sin_contactar": 33,
+    "pct_escribio": 43.0,
+    "tres_estrellas": 111
    }
   }
  },
  "hand_off": {
   "enviados": 0,
-  "pre_leads": 372
+  "pre_leads": 348
  },
  "nutrir": {
-  "leads": 773,
-  "pct": 48.1,
-  "pre_leads": 1607,
-  "desde": "2026-11-19",
-  "hasta": "2026-12-16",
-  "texto": "19/11 al 16/12"
+  "leads": 779,
+  "pct": 48.4,
+  "pre_leads": 1609,
+  "desde": "2026-11-20",
+  "hasta": "2026-12-17",
+  "texto": "20/11 al 17/12"
  },
  "ventas": {
   "mes": "diciembre",
   "cerrado": false,
-  "ventas": 15,
+  "ventas": 16,
   "objetivo": 60,
-  "pct_objetivo": 25.0,
-  "ritmo_pide_pct": 51.6
+  "pct_objetivo": 26.7,
+  "ritmo_pide_pct": 54.8
  }
 }
