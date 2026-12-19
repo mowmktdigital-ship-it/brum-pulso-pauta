@@ -1,53 +1,53 @@
 {
  "version": 1,
- "generado": "2026-12-18T13:53:04.132404Z",
- "panel_al": "18/12",
+ "generado": "2026-12-19T12:22:48.810193Z",
+ "panel_al": "19/12",
  "semana": {
-  "desde": "2026-12-11",
-  "hasta": "2026-12-17",
-  "texto": "11/12 al 17/12"
+  "desde": "2026-12-12",
+  "hasta": "2026-12-18",
+  "texto": "12/12 al 18/12"
  },
  "atencion": {
-  "compran_menos_30_dias": 153,
-  "escribieron": 72,
-  "pct_escribio": 47.1,
-  "tocaron_no_escribieron": 50,
-  "sin_contactar": 31
+  "compran_menos_30_dias": 151,
+  "escribieron": 71,
+  "pct_escribio": 47.0,
+  "tocaron_no_escribieron": 51,
+  "sin_contactar": 29
  },
  "pre_leads": {
-  "total": 348,
-  "escribieron": 106,
-  "pct_escribio": 30.5,
+  "total": 334,
+  "escribieron": 100,
+  "pct_escribio": 29.9,
   "por_tipo": {
    "charla": {
-    "pre_leads": 120,
-    "escribieron": 8,
+    "pre_leads": 117,
+    "escribieron": 7,
     "tocaron_no_escribieron": 7,
-    "sin_contactar": 105,
-    "pct_escribio": 6.7,
-    "tres_estrellas": 42
+    "sin_contactar": 103,
+    "pct_escribio": 6.0,
+    "tres_estrellas": 39
    },
    "consulta": {
-    "pre_leads": 228,
-    "escribieron": 98,
-    "tocaron_no_escribieron": 97,
-    "sin_contactar": 33,
-    "pct_escribio": 43.0,
-    "tres_estrellas": 111
+    "pre_leads": 217,
+    "escribieron": 93,
+    "tocaron_no_escribieron": 89,
+    "sin_contactar": 35,
+    "pct_escribio": 42.9,
+    "tres_estrellas": 112
    }
   }
  },
  "hand_off": {
-  "enviados": 0,
-  "pre_leads": 348
+  "enviados": 33,
+  "pre_leads": 334
  },
  "nutrir": {
-  "leads": 779,
-  "pct": 48.4,
-  "pre_leads": 1609,
-  "desde": "2026-11-20",
-  "hasta": "2026-12-17",
-  "texto": "20/11 al 17/12"
+  "leads": 743,
+  "pct": 47.4,
+  "pre_leads": 1567,
+  "desde": "2026-11-21",
+  "hasta": "2026-12-18",
+  "texto": "21/11 al 18/12"
  },
  "ventas": {
   "mes": "diciembre",
@@ -55,6 +55,6 @@
   "ventas": 16,
   "objetivo": 60,
   "pct_objetivo": 26.7,
-  "ritmo_pide_pct": 54.8
+  "ritmo_pide_pct": 58.1
  }
 }
