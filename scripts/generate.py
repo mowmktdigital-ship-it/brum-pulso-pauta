@@ -322,6 +322,121 @@ def calc_dealer_cpl(excel_rows):
     return rows[:10]
 
 
+# ---------------------------------------------------------------------------
+# PLAN VS. REAL POR CONCESIONARIO (agregado 23/12, pedido de Agos).
+# Compara el plan del mes (scripts/plan_presupuesto.json, sale de la planilla
+# "Presupuesto enero por concesionario": cuota x CPL de la marca) contra lo que
+# va del mes en el Excel de Lu (INV x CONCE: inversión, leads reales y
+# proyectados a fin de mes). Si no hay plan para el mes, muestra "Sin plan".
+# ---------------------------------------------------------------------------
+PLAN_RITMO_ALTO = 1.15      # gasta 15% más rápido que lo planeado
+PLAN_RITMO_BAJO = 0.85      # gasta 15% más lento que lo planeado
+PLAN_CPL_ALTO = 1.15        # CPL real 15% arriba del planeado
+PLAN_CUOTA_MIN = 0.90       # proyección de leads por debajo del 90% de la cuota
+
+
+def _plan_json():
+    here = os.path.dirname(os.path.abspath(__file__))
+    rutas = [os.path.join(here, 'plan_presupuesto.json'), os.path.join(here, 'scripts', 'plan_presupuesto.json'),
+             '/root/brum-pages-repo/scripts/plan_presupuesto.json']
+    for r in rutas:
+        if os.path.exists(r):
+            try:
+                return json.load(open(r, encoding='utf-8'))
+            except (ValueError, OSError):
+                return {}
+    return {}
+
+
+def calc_plan_vs_real(excel_rows, excel_values, now):
+    plan = (_plan_json() or {}).get(now.strftime('%Y-%m'))
+    if not plan or not plan.get('concesionarios'):
+        return None
+    try:
+        dias_trans = parse_num(excel_values[1][7]) or now.day
+        dias_tot = parse_num(excel_values[1][9]) or 30
+    except (IndexError, TypeError):
+        dias_trans, dias_tot = now.day, 30
+    avance = min(max(dias_trans / dias_tot, 0.01), 1.0) if dias_tot else 1.0
+    reales = {(r['marca'] or '').strip().lower(): r for r in excel_rows if r['marca'] != 'TOTAL'}
+    filas = []
+    for c in plan['concesionarios']:
+        r = reales.get((c.get('concesionario') or '').strip().lower(), {})
+        pres = c.get('presupuesto') or 0
+        inv = r.get('inv_total') or 0
+        leads = r.get('leads_reales') or 0
+        proy = r.get('proyectado_fin_mes')
+        cuota = c.get('cuota') or 0
+        cpl_plan = c.get('cpl_plan')
+        cpl_real = (inv / leads) if leads else None
+        ritmo = (inv / (pres * avance)) if pres else None
+        cpl_ratio = (cpl_real / cpl_plan) if (cpl_real and cpl_plan) else None
+        proy_ratio = (proy / cuota) if (proy is not None and cuota) else None
+        if not r:
+            estado, cls = 'Sin datos en el Excel', 'nometa'
+        elif cpl_ratio and cpl_ratio > PLAN_CPL_ALTO and proy_ratio is not None and proy_ratio < PLAN_CUOTA_MIN:
+            estado, cls = 'No llega · leads caros', 'bad'
+        elif proy_ratio is not None and proy_ratio < PLAN_CUOTA_MIN and ritmo is not None and ritmo < PLAN_RITMO_BAJO:
+            estado, cls = 'No llega · falta inversión', 'bad'
+        elif proy_ratio is not None and proy_ratio < PLAN_CUOTA_MIN:
+            estado, cls = 'No llega a la cuota', 'bad'
+        elif ritmo is not None and ritmo > PLAN_RITMO_ALTO:
+            estado, cls = 'Gasta de más', 'warn'
+        elif cpl_ratio and cpl_ratio > PLAN_CPL_ALTO:
+            estado, cls = 'Leads caros', 'warn'
+        elif ritmo is not None and ritmo < PLAN_RITMO_BAJO:
+            estado, cls = 'Gasta de menos', 'warn'
+        else:
+            estado, cls = 'En línea', 'ok'
+        filas.append(dict(concesionario=c.get('concesionario'), marca=c.get('marca'), esquema=c.get('esquema') or 'Fee',
+                          pres=pres, pres_a_hoy=pres * avance, inv=inv, ritmo=ritmo, cuota=cuota, leads=leads, proy=proy,
+                          cpl_plan=cpl_plan, cpl_real=cpl_real, estado=estado, cls=cls))
+    orden = {'bad': 0, 'warn': 1, 'nometa': 2, 'ok': 3}
+    filas.sort(key=lambda f: (orden.get(f['cls'], 9), -(f['pres'] or 0)))
+    return dict(filas=filas, avance=avance, dias_trans=dias_trans, dias_tot=dias_tot,
+                nota=plan.get('nota') or '', total_pres=sum(f['pres'] for f in filas),
+                total_inv=sum(f['inv'] for f in filas))
+
+
+def render_plan_vs_real(d):
+    cab = ('<section id="plan">\n    <h2>Plan vs. real por concesionario</h2>\n'
+           '    <p class="section-note"><b>Qué mirar:</b> la columna Estado. Rojo = no llega a su cuota de leads; '
+           'amarillo = gasta más rápido o más lento que lo planeado, o sus leads salen más caros. Con eso se decide '
+           'si se le pasa plata de la reserva o de un concesionario que viene más barato, o si se le baja el objetivo '
+           'del mes siguiente. <b>Qué se toca:</b> nada acá; el plan (cuota y costo por lead de cada marca) se arma '
+           'una vez por mes en la planilla de presupuesto por concesionario.</p>\n')
+    if not d:
+        return cab + ('    <p class="section-note">Sin plan cargado para este mes. Cuando se cierre el presupuesto por '
+                      'concesionario del mes, se carga y esta tabla se completa sola.</p>\n  </section>\n')
+    nota = ('<p class="section-note">{}</p>'.format(esc(d['nota']))) if d['nota'] else ''
+    tr = ''
+    for f in d['filas']:
+        tr += ('<tr><td>{c}<br><span class="note">{m}{esq}</span></td><td class="num">{pres}</td><td class="num">{inv}'
+               '<br><span class="note">{ritmo}</span></td><td class="num">{leads} / {cuota}<br><span class="note">{proy}</span></td>'
+               '<td class="num">{cplr}<br><span class="note">plan {cplp}</span></td>'
+               '<td><span class="badge {cls}">{estado}</span></td></tr>').format(
+            c=esc(f['concesionario']), m=esc(f['marca'] or ''),
+            esq=(' · ' + esc(f['esquema'])) if f['esquema'] != 'Fee' else '',
+            pres=money(f['pres']), inv=money(f['inv']),
+            ritmo=('{:.0f}% de lo planeado a hoy'.format(f['ritmo'] * 100)) if f['ritmo'] is not None else '—',
+            leads=num(f['leads']), cuota=num(f['cuota']),
+            proy=('proyecta {}'.format(num(f['proy']))) if f['proy'] is not None else '',
+            cplr=money(f['cpl_real']) if f['cpl_real'] else '—', cplp=money(f['cpl_plan']) if f['cpl_plan'] else '—',
+            cls=f['cls'], estado=esc(f['estado']))
+    return (cab + '    ' + nota + '\n    <p class="section-note">Día {dt:.0f} de {dtot:.0f} ({av:.0f}% del mes). '
+            'Plan del mes: {tp} · invertido a hoy: {ti}.</p>\n'
+            '    <div class="dash-table-wrap">\n      <table class="pulso-table">\n'
+            '        <thead><tr><th>Concesionario</th><th class="num">Presupuesto del mes</th><th class="num">Invertido</th>'
+            '<th class="num">Leads / cuota</th><th class="num">Costo por lead</th><th>Estado</th></tr></thead>\n'
+            '        <tbody>{tr}</tbody>\n      </table>\n    </div>\n'
+            '    <div class="legend"><span class="legend-item"><span class="badge bad">Rojo</span> proyecta menos del 90% de su cuota</span>'
+            '<span class="legend-item"><span class="badge bad">No llega · falta inversión</span> no llega a la cuota y gasta menos de lo planeado: necesita más plata</span>'
+            '<span class="legend-item"><span class="badge bad">No llega · leads caros</span> no llega a la cuota y sus leads salen más de 15% arriba del plan: revisar la campaña o bajar el objetivo</span>'
+            '<span class="legend-item"><span class="badge warn">Amarillo</span> gasta 15% más rápido (de más) o más lento (de menos) que lo planeado, o su costo por lead está 15% arriba del plan</span>'
+            '<span class="legend-item"><span class="badge ok">Verde</span> en línea con el plan</span></div>\n  </section>\n').format(
+        dt=d['dias_trans'], dtot=d['dias_tot'], av=d['avance'] * 100, tp=money(d['total_pres']), ti=money(d['total_inv']), tr=tr)
+
+
 def calc_alerts(meta_rows, google_rows):
     out = []
     for r in meta_rows:
@@ -2669,7 +2784,7 @@ TS_PAUTA_HTML = r"""<div id="vista-traspaso">
   </details>
 </div>"""
 
-TS_INDICE_HTML = r"""<p class="ts-ir" id="indice"><b>Ir a:</b> <a href="#senales">Cómo viene la cuenta</a> · <a href="#objetivo">Avance hacia el objetivo del mes</a> · <a href="#alertas">Campañas con gasto y cero resultados</a> · <a href="#meta">Meta Ads por campaña</a> · <a href="#google">Google Ads por campaña</a> · <a href="#canales">Leads por canal</a> · <a href="#trafico-web">Tráfico pago a la web</a> · <a href="#dealers">CPL por concesionario</a> · <a href="#evolucion">Evolución mes a mes</a></p>"""
+TS_INDICE_HTML = r"""<p class="ts-ir" id="indice"><b>Ir a:</b> <a href="#senales">Cómo viene la cuenta</a> · <a href="#objetivo">Avance hacia el objetivo del mes</a> · <a href="#alertas">Campañas con gasto y cero resultados</a> · <a href="#meta">Meta Ads por campaña</a> · <a href="#google">Google Ads por campaña</a> · <a href="#canales">Leads por canal</a> · <a href="#trafico-web">Tráfico pago a la web</a> · <a href="#plan">Plan vs. real por concesionario</a> · <a href="#dealers">CPL por concesionario</a> · <a href="#evolucion">Evolución mes a mes</a></p>"""
 
 TS_MODO_JS = r""" var modo=function(){var h=location.hash;document.body.classList.toggle('modo-sitio',h==='#sitio');document.body.classList.toggle('modo-traspaso',h==='#formulario-a-web')};
  window.addEventListener('hashchange',modo);modo();
@@ -2892,6 +3007,7 @@ def main():
     summary = calc_account_summary(excel_rows, meta_rows, google_rows, now)
     gap_rows = calc_excel_gap(excel_rows, meta_rows, google_rows)
     dealer_rows = calc_dealer_cpl(excel_rows)
+    plan_html = render_plan_vs_real(calc_plan_vs_real(excel_rows, excel_values, now))
     alert_rows = calc_alerts(meta_rows, google_rows)
     channel_rows, channel_total = build_channel_rows(
         excel_values, resumen_blocks(load_optional('resumen_values.json', [])).get(now.month - 1))
@@ -3211,6 +3327,7 @@ def main():
         dealer_chart=dealer_chart,
         avg_cpl_label=money(avg_cpl),
         dealer_rows=dealer_tr,
+        plan_html=plan_html,
         channel_rows=channel_tr,
         signals_html=signals_html,
         entrega_html=entrega_html, cpv_rows=cpv_rows, cpv_mes=cpv_mes, escala_google=escala_google, escala_meta=escala_meta, creatividades_rows=creatividades_rows, trafico_rows=trafico_rows, historico_html=historico_html,
@@ -3521,6 +3638,8 @@ TEMPLATE = r"""<!doctype html>
     </div>
   </section>
 
+
+  {plan_html}
 
   <section id="dealers">
     <h2>CPL por concesionario vs. promedio de cuenta</h2>

@@ -1,0 +1,184 @@
+{
+ "_como_se_usa": "Una entrada por mes (AAAA-MM). Sale de la planilla 'Presupuesto enero por concesionario - BRUM' (cuota x CPL de la marca x ajuste). generate.py la lee para el bloque 'Plan vs. real por concesionario'.",
+ "2026-12": {
+  "nota": "Diciembre es un plan de referencia, armado el 23/12 con las cuotas de diciembre y el costo por lead de cada marca de oct-dic, para probar el bloque. El plan real arranca en enero.",
+  "concesionarios": [
+   {
+    "concesionario": "GWM Devoto",
+    "marca": "GWM",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 11440.51,
+    "presupuesto": 686430.82
+   },
+   {
+    "concesionario": "GWM AutoSmart",
+    "marca": "GWM",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 11440.51,
+    "presupuesto": 686430.82
+   },
+   {
+    "concesionario": "Chery SVA",
+    "marca": "Chery",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 10284.72,
+    "presupuesto": 617083.35
+   },
+   {
+    "concesionario": "Chery Zay",
+    "marca": "Chery",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 10284.72,
+    "presupuesto": 617083.35
+   },
+   {
+    "concesionario": "Baic Robayna",
+    "marca": "Baic",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 9305.88,
+    "presupuesto": 558352.93
+   },
+   {
+    "concesionario": "Baic SVA",
+    "marca": "Baic",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 9305.88,
+    "presupuesto": 558352.93
+   },
+   {
+    "concesionario": "MB Autos - Baic",
+    "marca": "Baic",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 9305.88,
+    "presupuesto": 558352.93
+   },
+   {
+    "concesionario": "Baic Nordelta",
+    "marca": "Baic",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 9305.88,
+    "presupuesto": 558352.93
+   },
+   {
+    "concesionario": "Beta Automotores",
+    "marca": "Chevrolet",
+    "esquema": "Fee",
+    "cuota": 140,
+    "cpl_plan": 7213.01,
+    "presupuesto": 1009821.32
+   },
+   {
+    "concesionario": "Collins Automotores S.A",
+    "marca": "Chevrolet",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 7213.01,
+    "presupuesto": 432780.56
+   },
+   {
+    "concesionario": "Grupo SVA Citroen",
+    "marca": "Citroen",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 8388.53,
+    "presupuesto": 503312.02
+   },
+   {
+    "concesionario": "Autogen",
+    "marca": "Nissan",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 7981.71,
+    "presupuesto": 478902.62
+   },
+   {
+    "concesionario": "Nisscar",
+    "marca": "Nissan",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 7981.71,
+    "presupuesto": 478902.62
+   },
+   {
+    "concesionario": "Grupo SVA",
+    "marca": "Peugeot",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 5886.92,
+    "presupuesto": 353214.99
+   },
+   {
+    "concesionario": "LNG Olivieri",
+    "marca": "VW",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 4971.33,
+    "presupuesto": 298279.72
+   },
+   {
+    "concesionario": "Leapmotor SVA",
+    "marca": "Leapmotor",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 4922.86,
+    "presupuesto": 295371.79
+   },
+   {
+    "concesionario": "ITAL ROUEN S.A.",
+    "marca": "Fiat",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 4845.63,
+    "presupuesto": 290738.01
+   },
+   {
+    "concesionario": "Toyota Federico",
+    "marca": "Toyota",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 3517.96,
+    "presupuesto": 211077.87
+   },
+   {
+    "concesionario": "Toyota Olivieri",
+    "marca": "Toyota",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 3517.96,
+    "presupuesto": 211077.87
+   },
+   {
+    "concesionario": "BYD Autotian",
+    "marca": "BYD",
+    "esquema": "Fee",
+    "cuota": 60,
+    "cpl_plan": 2581.41,
+    "presupuesto": 154884.47
+   },
+   {
+    "concesionario": "Ford Taraborelli",
+    "marca": "Ford",
+    "esquema": "Variable (a confirmar)",
+    "cuota": 20,
+    "cpl_plan": 7406.4,
+    "presupuesto": 148128.02
+   },
+   {
+    "concesionario": "Strianese Ford",
+    "marca": "Ford",
+    "esquema": "Variable (a confirmar)",
+    "cuota": 15,
+    "cpl_plan": 7406.4,
+    "presupuesto": 111096.02
+   }
+  ]
+ }
+}
