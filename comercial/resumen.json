@@ -1,60 +1,60 @@
 {
  "version": 1,
- "generado": "2026-12-29T12:22:22.702943Z",
- "panel_al": "29/12",
+ "generado": "2026-12-30T13:43:03.985093Z",
+ "panel_al": "30/12",
  "semana": {
-  "desde": "2026-12-22",
-  "hasta": "2026-12-28",
-  "texto": "22/12 al 28/12"
+  "desde": "2026-12-23",
+  "hasta": "2026-12-29",
+  "texto": "23/12 al 29/12"
  },
  "atencion": {
-  "compran_menos_30_dias": 188,
-  "escribieron": 97,
-  "pct_escribio": 51.6,
-  "tocaron_no_escribieron": 49,
-  "sin_contactar": 42
+  "compran_menos_30_dias": 191,
+  "escribieron": 95,
+  "pct_escribio": 49.7,
+  "tocaron_no_escribieron": 53,
+  "sin_contactar": 43
  },
  "pre_leads": {
-  "total": 371,
-  "escribieron": 140,
-  "pct_escribio": 37.7,
+  "total": 383,
+  "escribieron": 136,
+  "pct_escribio": 35.5,
   "por_tipo": {
    "charla": {
-    "pre_leads": 135,
-    "escribieron": 16,
-    "tocaron_no_escribieron": 7,
-    "sin_contactar": 112,
-    "pct_escribio": 11.9,
-    "tres_estrellas": 60
+    "pre_leads": 138,
+    "escribieron": 15,
+    "tocaron_no_escribieron": 5,
+    "sin_contactar": 118,
+    "pct_escribio": 10.9,
+    "tres_estrellas": 59
    },
    "consulta": {
-    "pre_leads": 236,
-    "escribieron": 124,
-    "tocaron_no_escribieron": 75,
-    "sin_contactar": 37,
-    "pct_escribio": 52.5,
-    "tres_estrellas": 128
+    "pre_leads": 245,
+    "escribieron": 121,
+    "tocaron_no_escribieron": 86,
+    "sin_contactar": 38,
+    "pct_escribio": 49.4,
+    "tres_estrellas": 132
    }
   }
  },
  "hand_off": {
   "enviados": 22,
-  "pre_leads": 371
+  "pre_leads": 383
  },
  "nutrir": {
-  "leads": 602,
-  "pct": 42.1,
-  "pre_leads": 1431,
-  "desde": "2026-12-01",
-  "hasta": "2026-12-28",
-  "texto": "01/12 al 28/12"
+  "leads": 608,
+  "pct": 42.2,
+  "pre_leads": 1441,
+  "desde": "2026-12-02",
+  "hasta": "2026-12-29",
+  "texto": "02/12 al 29/12"
  },
  "ventas": {
   "mes": "diciembre",
   "cerrado": false,
-  "ventas": 27,
+  "ventas": 30,
   "objetivo": 60,
-  "pct_objetivo": 45.0,
-  "ritmo_pide_pct": 90.3
+  "pct_objetivo": 50.0,
+  "ritmo_pide_pct": 93.5
  }
 }
